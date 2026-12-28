@@ -464,7 +464,6 @@ def _pokemon_to_result(
         subtitle=format_pokemon_subtitle(pokemon, abilities_map, matchups, lang),
         icon=poke_icon,
         score=score,
-        title_highlight_data=compute_highlight_indices(title, raw_term),
         auto_complete_text=f"{keyword} {pokemon.localized_name(lang)}",
         context_data=[
             {
@@ -544,7 +543,6 @@ def _move_to_result(
         subtitle=sub,
         icon=MOVE_ICON,
         score=score,
-        title_highlight_data=compute_highlight_indices(title, raw_term),
         copy_text=f"{title}\n{sub}",
         context_data=[{"kind": "move", "slug": move.slug, "urls": urls, "query": raw_term}],
     )

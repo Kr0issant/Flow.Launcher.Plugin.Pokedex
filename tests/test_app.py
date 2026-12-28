@@ -40,7 +40,7 @@ def test_config_defaults_and_flow_language_detection(tmp_path: Path):
     assert cfg_override.default_action == "detail_view"
 
 
-def test_pokemon_search_includes_evolution_line_and_highlights(db: PokedexDB):
+def test_pokemon_search_includes_evolution_line(db: PokedexDB):
     cfg = PluginConfig()
     results = handle_query("charizard", db, cfg)
     titles = [r.title for r in results]
@@ -49,7 +49,6 @@ def test_pokemon_search_includes_evolution_line_and_highlights(db: PokedexDB):
     assert any("Charmander" in t for t in titles)
     assert any("Charmeleon" in t for t in titles)
     assert any("Mega Charizard X" in t for t in titles)
-    assert results[0].title_highlight_data is not None
     assert "\n" in (results[0].subtitle or "")
 
 
