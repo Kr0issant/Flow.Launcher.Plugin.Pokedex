@@ -42,6 +42,17 @@ def test_fallback_to_next_style_and_local_icon(tmp_path: Path):
     assert offline_cache.fetch_one(99999, "official-artwork") == FALLBACK_ICON
 
 
+def test_nonblocking_resolve_returns_immediately_and_launches_bg(tmp_path: Path):
+    launched: list[tuple[list[int], str]] = []
+    cache = SpriteCache(
+        cache_dir=tmp_path,
+        background_launcher=lambda ids, style: launched.append((ids, style)),
+    )
+    result = cache.resolve_nonblocking([4, 5, 6], "default")
+    assert result == {4: FALLBACK_ICON, 5: FALLBACK_ICON, 6: FALLBACK_ICON}
+    assert launched == [([4, 5, 6], "default")]
+
+
 def test_prefetch_respects_max_downloads(tmp_path: Path):
     downloaded: list[str] = []
 

@@ -1,4 +1,4 @@
-"""End-to-end tests for plugin query routing, detail views, settings, and context menu."""
+"""End-to-end tests for plugin query routing, detail submenus, settings, and context menu."""
 
 import json
 import subprocess
@@ -28,40 +28,65 @@ def test_config_defaults_and_flow_language_detection(tmp_path: Path):
     assert detect_flow_language(fake_plugin_root) == "fr"
     cfg = PluginConfig.from_settings({"language": "auto"}, plugin_root=fake_plugin_root)
     assert cfg.language == "fr"
+    assert cfg.default_action == "open_website"
+    assert cfg.sprite_style == "default"
 
     cfg_override = PluginConfig.from_settings(
-        {"language": "en", "default_website": "invalid", "default_action": "open_website"},
+        {"language": "en", "default_website": "invalid", "default_action": "detail_view"},
         plugin_root=fake_plugin_root,
     )
     assert cfg_override.language == "en"
     assert cfg_override.default_website == "bulbapedia"
-    assert cfg_override.default_action == "open_website"
+    assert cfg_override.default_action == "detail_view"
 
 
-def test_pokemon_detail_view_contains_matchups_forms_and_links(db: PokedexDB):
+def test_pokemon_search_includes_evolution_line_and_highlights(db: PokedexDB):
     cfg = PluginConfig()
-    results = handle_query(":charizard", db, cfg)
+    results = handle_query("charizard", db, cfg)
     titles = [r.title for r in results]
 
     assert any("Charizard" in t for t in titles)
-    assert any("Weaknesses" in t for t in titles)
-    assert any("Resistances" in t for t in titles)
-    assert any("Ability: Blaze" in t for t in titles)
-    assert any("Evolution Chain" in t for t in titles)
+    assert any("Charmander" in t for t in titles)
+    assert any("Charmeleon" in t for t in titles)
     assert any("Mega Charizard X" in t for t in titles)
-    assert any("Open on Bulbapedia" in t for t in titles)
+    assert results[0].title_highlight_data is not None
+    assert "\n" in (results[0].subtitle or "")
+
+
+def test_context_menu_opens_traversable_detail_submenu(db: PokedexDB):
+    cfg = PluginConfig()
+    search_res = handle_query("charizard", db, cfg)
+    submenu = handle_context_menu(search_res[0].context_data, db, cfg)
+    titles = [r.title for r in submenu]
+
+    assert any("Base Stats" in t for t in titles)
+    assert "Weaknesses" in titles
+    assert "Resistances & Immunities" in titles
+    assert any("Ability: Blaze" in t for t in titles)
+    assert "Evolution Chain" in titles
+    assert any("Mega Charizard X" in t for t in titles)
+    assert "Open in Website…" in titles
+    assert not any(t.startswith("Open on ") for t in titles)
+
+
+def test_website_links_submenu(db: PokedexDB):
+    cfg = PluginConfig(default_website="smogon")
+    links = handle_query(">links:pokemon:charizard|charizard", db, cfg)
+    assert links[0].title == "Back to charizard"
+    assert links[1].title == "Open on Smogon"
+    assert any(r.title == "Open on Bulbapedia" for r in links)
 
 
 def test_enter_action_respects_setting(db: PokedexDB):
-    detail_cfg = PluginConfig(default_action="detail_view")
-    res_detail = handle_query("pikachu", db, detail_cfg)
-    assert res_detail[0].json_rpc_action["Method"] == "Flow.Launcher.ChangeQuery"
-    assert res_detail[0].json_rpc_action["DontHideAfterAction"] is True
-
     web_cfg = PluginConfig(default_action="open_website", default_website="serebii")
     res_web = handle_query("pikachu", db, web_cfg)
     assert res_web[0].json_rpc_action["Method"] == "Flow.Launcher.OpenUrl"
     assert "serebii.net" in res_web[0].json_rpc_action["Parameters"][0]
+
+    detail_cfg = PluginConfig(default_action="detail_view")
+    res_detail = handle_query("pikachu", db, detail_cfg)
+    assert res_detail[0].json_rpc_action["Method"] == "Flow.Launcher.ChangeQuery"
+    assert res_detail[0].json_rpc_action["DontHideAfterAction"] is True
 
 
 def test_type_matchup_query_results(db: PokedexDB):
@@ -73,14 +98,6 @@ def test_type_matchup_query_results(db: PokedexDB):
     single = handle_query("type fire", db, cfg)
     assert len(single) == 3
     assert any("Offensive Coverage" in r.title for r in single)
-
-
-def test_context_menu_includes_detail_and_links(db: PokedexDB):
-    cfg = PluginConfig(default_website="smogon")
-    search_res = handle_query("charizard", db, cfg)
-    ctx = handle_context_menu(search_res[0].context_data, cfg)
-    assert ctx[0].title == "View Full Details & Type Matchups"
-    assert ctx[1].title == "Open on Smogon"
 
 
 def test_main_py_json_rpc_invocation():

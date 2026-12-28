@@ -10,9 +10,18 @@ def test_empty_and_colon_only_return_help():
 
 
 def test_detail_query():
-    parsed = parse_query(":charizard-mega-x")
+    parsed = parse_query(":charizard-mega-x|charizard")
     assert parsed.mode == "detail"
     assert parsed.term == "charizard-mega-x"
+    assert parsed.back_query == "charizard"
+
+
+def test_links_submenu_query():
+    parsed = parse_query(">links:pokemon:charizard|charizard")
+    assert parsed.mode == "links"
+    assert parsed.category == "pokemon"
+    assert parsed.term == "charizard"
+    assert parsed.back_query == "charizard"
 
 
 def test_type_queries():

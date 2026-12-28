@@ -8,12 +8,12 @@ A fast, offline-first **Pokédex** plugin for [Flow Launcher](https://www.flowla
 
 ## Features
 
-- **Pokémon Search:** National Pokédex (#0001–#1025), Regional Forms (Alolan, Galarian, Hisuian, Paldean), and Mega Evolutions. Search by English or French name, or by Pokédex number (`pk #25`).
-- **In-Launcher Detail View:** Press **Enter** on any Pokémon to inspect its base stats & BST, defensive weaknesses (`4×`, `2×`), resistances & immunities (`½×`, `¼×`, `0×`), abilities (with Hidden Ability tags and descriptions), evolution chain with conditions, related forms, quick reference links, and one-click clipboard copy.
+- **Pokémon Search:** National Pokédex (#0001–#1025), Regional Forms (Alolan, Galarian, Hisuian, Paldean), and Mega Evolutions. Searching any Pokémon also surfaces its full evolutionary line and Mega/Regional variants, with abilities, key weaknesses, and base stats visible right in the 2-line preview.
+- **Traversable Detail Submenu:** Press **Right Arrow (`→`)** or **`Shift+Enter`** on any Pokémon to inspect its base stats & BST, defensive weaknesses (`4×`, `2×`), resistances & immunities (`½×`, `¼×`, `0×`), abilities with descriptions, evolution chain with conditions, related forms, and a grouped **Open in Website…** menu — press **Left Arrow (`←`)** or **`Esc`** to return directly to your search results.
 - **Type Matchup Calculator:** Look up defensive and offensive type matchups directly with `pk type fire`, `pk type fire/flying`, `pk weak dragon ice`, or `pk water/ground`.
 - **Moves, Abilities, Items & Natures:** Search across all categories at once, or filter with prefixes (`move:`, `ability:`, `item:`, `nature:`, `dex:`).
-- **Quick Reference Links:** Open entries on Bulbapedia, Serebii, Smogon, Pokébip, or Coup Critique via the detail view or the `Shift+Enter` context menu.
-- **Lazy-Cached Configurable Sprites:** Fetches Pokémon sprites on demand from [`PokeAPI/sprites`](https://github.com/PokeAPI/sprites) (via jsDelivr CDN) and caches them locally in `cache/sprites/`, with configurable sprite styles (`official-artwork`, `default`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) and automatic fallback to a local Pokéball icon when offline.
+- **Quick Reference Links:** Press **Enter** to open the default website directly (Bulbapedia, Serebii, Smogon, Pokébip, or Coup Critique), or open any site from the **Open in Website…** submenu.
+- **Non-Blocking Lazy-Cached Sprites:** Fetches Pokémon sprites in the background from [`PokeAPI/sprites`](https://github.com/PokeAPI/sprites) (via jsDelivr CDN) and caches them locally in `cache/sprites/`, with configurable sprite styles (`default`, `official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) and automatic fallback to a local Pokéball icon when offline.
 - **English & French Support:** Automatically follows Flow Launcher's language setting (`auto`) or can be overridden in plugin settings.
 
 ## Installation
@@ -55,9 +55,9 @@ All options are configurable from **Flow Launcher Settings → Plugins → Poked
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| **Default Enter Action** | `detail_view` | Open the in-launcher detail view (`detail_view`) or open the default website directly (`open_website`) |
+| **Default Enter Action** | `open_website` | Open the default website directly (`open_website`) or open the detail view (`detail_view`); `→` / `Shift+Enter` always opens the traversable detail submenu |
 | **Default Website** | `bulbapedia` | Primary reference site (`bulbapedia`, `serebii`, `smogon`, `pokebip`, `coup-critique`) |
-| **Sprite Style** | `official-artwork` | Sprite style cached from PokéAPI (`official-artwork`, `default`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) |
+| **Sprite Style** | `default` | Sprite style cached in the background from PokéAPI (`default`, `official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) |
 | **Language** | `auto` | Display language (`auto`, `en`, `fr`) |
 | **Category Toggles** | All enabled | Show or hide National Pokémon, Regional Forms, Mega Evolutions, Abilities, Natures, Moves, and Items in general search |
 

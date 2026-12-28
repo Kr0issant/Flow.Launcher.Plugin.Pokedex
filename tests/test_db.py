@@ -28,6 +28,15 @@ def test_numeric_and_name_search(db: PokedexDB):
     assert by_fr[0].slug == "charizard"
 
 
+def test_evolution_line_search(db: PokedexDB):
+    results = db.search_pokemon_with_evolution_line("charizard")
+    slugs = [p.slug for p in results]
+    assert slugs[0] == "charizard"
+    assert {"charmander", "charmeleon", "charizard", "charizard-mega-x", "charizard-mega-y"} <= set(
+        slugs
+    )
+
+
 def test_regional_forms_and_category_filtering(db: PokedexDB):
     all_raichu = db.search_pokemon("raichu", categories=("national", "regional"))
     assert {p.slug for p in all_raichu} >= {"raichu", "raichu-alola"}
