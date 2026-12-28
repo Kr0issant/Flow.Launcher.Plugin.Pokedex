@@ -6,6 +6,8 @@
 
 A fast, offline-first **Pokédex** plugin for [Flow Launcher](https://www.flowlauncher.com/) built on [`pyFlowLauncher`](https://github.com/Garulf/pyFlowLauncher) and a lightweight local SQLite database.
 
+![Screenshot](Images/screenshot.png)
+
 ## Features
 
 - **Pokémon Search:** National Pokédex (#0001–#1025), Regional Forms (Alolan, Galarian, Hisuian, Paldean), and Mega Evolutions. Searching any Pokémon also surfaces its full evolutionary line and Mega/Regional variants, with abilities, key weaknesses, and base stats visible right in the 2-line preview.
