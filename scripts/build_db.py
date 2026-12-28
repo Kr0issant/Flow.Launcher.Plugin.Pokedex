@@ -68,6 +68,42 @@ REGIONAL_ADJECTIVES = {
     "paldea": ("Paldean", "de Paldea"),
 }
 
+INCLUDED_ITEM_CATEGORIES = {
+    "held-items",
+    "choice",
+    "bad-held-items",
+    "type-enhancement",
+    "type-protection",
+    "species-specific",
+    "mega-stones",
+    "plates",
+    "memories",
+    "jewels",
+    "z-crystals",
+    "tera-shard",
+    "in-a-pinch",
+    "picky-healing",
+    "scarves",
+    "training",
+    "effort-training",
+    "effort-drop",
+    "evolution",
+    "nature-mints",
+    "vitamins",
+    "standard-balls",
+    "special-balls",
+    "apricorn-balls",
+    "healing",
+    "status-cures",
+    "revival",
+    "pp-recovery",
+    "medicine",
+    "stat-boosts",
+    "spelunking",
+    "flutes",
+    "catching-bonus",
+}
+
 CSV_FILES = [
     "types.csv",
     "type_names.csv",
@@ -329,6 +365,7 @@ def create_schema(conn: sqlite3.Connection) -> None:
 
         CREATE INDEX idx_pokemon_species_id ON pokemon(species_id);
         CREATE INDEX idx_pokemon_category ON pokemon(category);
+        CREATE INDEX idx_pokemon_evo_chain ON pokemon(evolution_chain_id);
         CREATE INDEX idx_pokemon_name_en ON pokemon(name_en COLLATE NOCASE);
         CREATE INDEX idx_pokemon_name_fr ON pokemon(name_fr COLLATE NOCASE);
 
@@ -524,6 +561,8 @@ def build_database(refresh: bool = False) -> None:
             item_names_en[iid] = en
             fr = item_names[iid].get(LANG_FR, en)
             cat = item_categories.get(int(row["category_id"]), "misc")
+            if cat not in INCLUDED_ITEM_CATEGORIES:
+                continue
             eff_en = item_prose[iid].get(LANG_EN) or item_flavor[iid].get(LANG_EN, "")
             eff_fr = item_prose[iid].get(LANG_FR) or item_flavor[iid].get(LANG_FR) or eff_en
             if not eff_en:
