@@ -2,7 +2,7 @@ body:
   - type: dropdown
     attributes:
       name: default_action
-      label: "Default Enter Action:"
+      label: "Default Enter Action"
       defaultValue: open_website
       options:
         - open_website
@@ -11,7 +11,7 @@ body:
   - type: dropdown
     attributes:
       name: default_website
-      label: "Default Website:"
+      label: "Default Website"
       defaultValue: bulbapedia
       options:
         - bulbapedia
@@ -23,7 +23,7 @@ body:
   - type: dropdown
     attributes:
       name: sprite_style
-      label: "Sprite Style:"
+      label: "Sprite Style"
       defaultValue: default
       options:
         - default
@@ -36,7 +36,7 @@ body:
   - type: dropdown
     attributes:
       name: language
-      label: "Language:"
+      label: "Language"
       defaultValue: auto
       options:
         - auto
@@ -46,42 +46,42 @@ body:
   - type: checkbox
     attributes:
       name: show_pokemons_nationals
-      label: "Show National Pokemon:"
+      label: "Show National Pokemon"
       defaultValue: true
       description: "Include National Pokedex Pokemon in general search results"
   - type: checkbox
     attributes:
       name: show_pokemons_regionals
-      label: "Show Regional Forms:"
+      label: "Show Regional Forms"
       defaultValue: true
       description: "Include Alolan, Galarian, Hisuian, and Paldean regional forms in search results"
   - type: checkbox
     attributes:
       name: show_mega_evolutions
-      label: "Show Mega Evolutions:"
+      label: "Show Mega Evolutions"
       defaultValue: true
       description: "Include Mega Evolutions in search results"
   - type: checkbox
     attributes:
       name: show_abilities
-      label: "Show Abilities:"
+      label: "Show Abilities"
       defaultValue: true
       description: "Include Pokemon abilities in general search results"
   - type: checkbox
     attributes:
       name: show_natures
-      label: "Show Natures:"
+      label: "Show Natures"
       defaultValue: true
       description: "Include Pokemon natures in general search results"
   - type: checkbox
     attributes:
       name: show_moves
-      label: "Show Moves:"
+      label: "Show Moves"
       defaultValue: true
       description: "Include Pokemon moves in general search results"
   - type: checkbox
     attributes:
       name: show_items
-      label: "Show Items:"
+      label: "Show Items"
       defaultValue: true
       description: "Include held and key items in general search results"
