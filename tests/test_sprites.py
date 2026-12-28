@@ -42,6 +42,28 @@ def test_fallback_to_next_style_and_local_icon(tmp_path: Path):
     assert offline_cache.fetch_one(99999, "official-artwork") == FALLBACK_ICON
 
 
+def test_resolve_smart_downloads_top_sync_and_rest_in_background(tmp_path: Path):
+    launched: list[tuple[list[int], str]] = []
+    downloaded: list[str] = []
+
+    def fake_downloader(url: str, _timeout: float) -> bytes | None:
+        downloaded.append(url)
+        return b"png"
+
+    cache = SpriteCache(
+        cache_dir=tmp_path,
+        downloader=fake_downloader,
+        background_launcher=lambda ids, style: launched.append((ids, style)),
+    )
+    result = cache.resolve_smart([1, 2, 3, 4], "default", sync_limit=2, bg_limit=5)
+    assert len(downloaded) == 2
+    assert Path(result[1]).is_file()
+    assert Path(result[2]).is_file()
+    assert result[3] == FALLBACK_ICON
+    assert result[4] == FALLBACK_ICON
+    assert launched == [([3, 4], "default")]
+
+
 def test_nonblocking_resolve_returns_immediately_and_launches_bg(tmp_path: Path):
     launched: list[tuple[list[int], str]] = []
     cache = SpriteCache(

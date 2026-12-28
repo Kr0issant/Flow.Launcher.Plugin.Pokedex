@@ -770,7 +770,7 @@ def handle_context_menu(
 def query(query_str: str) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    sprites = SpriteCache()
+    sprites = SpriteCache(timeout=1.2)
     with PokedexDB(DATA_DB_PATH) as db:
         results = handle_query(
             query_str,
@@ -779,7 +779,7 @@ def query(query_str: str) -> dict[str, Any]:
             keyword=keyword,
             p=plugin,
             icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
-            prefetcher=sprites.resolve_nonblocking,
+            prefetcher=sprites.resolve_smart,
         )
     return send_results(results)
 
@@ -788,7 +788,7 @@ def query(query_str: str) -> dict[str, Any]:
 def context_menu(data: Any) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    sprites = SpriteCache()
+    sprites = SpriteCache(timeout=1.2)
     with PokedexDB(DATA_DB_PATH) as db:
         results = handle_context_menu(
             data,
@@ -797,6 +797,6 @@ def context_menu(data: Any) -> dict[str, Any]:
             keyword=keyword,
             p=plugin,
             icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
-            prefetcher=sprites.resolve_nonblocking,
+            prefetcher=sprites.resolve_smart,
         )
     return send_results(results)

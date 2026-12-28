@@ -168,6 +168,46 @@ class SpriteCache:
 
         return resolved
 
+    def resolve_smart(
+        self,
+        pokemon_ids: Iterable[int],
+        style: str,
+        sync_limit: int = 6,
+        bg_limit: int = 12,
+    ) -> dict[int, str]:
+        """Fetch top missing sprites in parallel so visible results render immediately,
+        and warm any remaining missing sprites in a detached background process."""
+        unique_ids = list(dict.fromkeys(pokemon_ids))
+        resolved: dict[int, str] = {}
+        sync_missing: list[int] = []
+        bg_missing: list[int] = []
+
+        for pid in unique_ids:
+            cached = self.get_cached(pid, style)
+            if cached:
+                resolved[pid] = cached
+            elif len(sync_missing) < sync_limit:
+                sync_missing.append(pid)
+            else:
+                resolved[pid] = self.fallback_icon
+                if len(bg_missing) < bg_limit:
+                    bg_missing.append(pid)
+
+        if sync_missing:
+            workers = min(len(sync_missing), 6)
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = {pool.submit(self.fetch_one, pid, style): pid for pid in sync_missing}
+                for fut, pid in futures.items():
+                    try:
+                        resolved[pid] = fut.result()
+                    except Exception:
+                        resolved[pid] = self.fallback_icon
+
+        if bg_missing:
+            self._background_launcher(bg_missing, style)
+
+        return resolved
+
     def resolve_nonblocking(
         self,
         pokemon_ids: Iterable[int],
