@@ -46,14 +46,18 @@ def parse_query(raw_query: str) -> ParsedQuery:
             return ParsedQuery(mode="detail", term=slug)
         return ParsedQuery(mode="help")
 
-    # Explicit type matchup command: "type fire", "type fire/flying", "weak dragon ice", "t:steel"
+    # Explicit type matchup command: "type", "type fire", "type fire/flying", "weak dragon ice"
+    if q.lower() in ("type", "types", "weak", "matchup"):
+        return ParsedQuery(mode="type", type_tokens=())
+
     type_match = re.match(r"^(type|types|weak|matchup|t)(?:\s*:\s*|\s+)(.*)$", q, re.IGNORECASE)
     if type_match:
         rest = type_match.group(2).strip()
-        if not rest:
-            return ParsedQuery(mode="type", type_tokens=())
-        tokens = tuple(tok for tok in re.split(r"[/,\s]+", rest) if tok)[:2]
-        return ParsedQuery(mode="type", term=rest, type_tokens=tokens)
+        if not (type_match.group(1).lower() == "type" and rest.lower().startswith("null")):
+            if not rest:
+                return ParsedQuery(mode="type", type_tokens=())
+            tokens = tuple(tok for tok in re.split(r"[/,\s]+", rest) if tok)[:2]
+            return ParsedQuery(mode="type", term=rest, type_tokens=tokens)
 
     # Category prefix with colon: "move:earthquake", "m:surf", "ability:intimidate", "item:choice"
     cat_match = re.match(r"^([a-zA-Z]+)\s*:\s*(.*)$", q)

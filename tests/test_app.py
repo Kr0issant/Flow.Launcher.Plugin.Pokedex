@@ -1,0 +1,99 @@
+"""End-to-end tests for plugin query routing, detail views, settings, and context menu."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from plugin.app import handle_context_menu, handle_query
+from plugin.config import DATA_DB_PATH, PluginConfig, detect_flow_language
+from plugin.db import PokedexDB
+
+
+@pytest.fixture(scope="module")
+def db():
+    with PokedexDB(DATA_DB_PATH) as conn:
+        yield conn
+
+
+def test_config_defaults_and_flow_language_detection(tmp_path: Path):
+    fake_plugin_root = tmp_path / "Plugins" / "Pokedex"
+    settings_dir = tmp_path / "Settings"
+    fake_plugin_root.mkdir(parents=True)
+    settings_dir.mkdir(parents=True)
+    (settings_dir / "Settings.json").write_text(json.dumps({"Language": "fr-FR"}), encoding="utf-8")
+
+    assert detect_flow_language(fake_plugin_root) == "fr"
+    cfg = PluginConfig.from_settings({"language": "auto"}, plugin_root=fake_plugin_root)
+    assert cfg.language == "fr"
+
+    cfg_override = PluginConfig.from_settings(
+        {"language": "en", "default_website": "invalid", "default_action": "open_website"},
+        plugin_root=fake_plugin_root,
+    )
+    assert cfg_override.language == "en"
+    assert cfg_override.default_website == "bulbapedia"
+    assert cfg_override.default_action == "open_website"
+
+
+def test_pokemon_detail_view_contains_matchups_forms_and_links(db: PokedexDB):
+    cfg = PluginConfig()
+    results = handle_query(":charizard", db, cfg)
+    titles = [r.title for r in results]
+
+    assert any("Charizard" in t for t in titles)
+    assert any("Weaknesses" in t for t in titles)
+    assert any("Resistances" in t for t in titles)
+    assert any("Ability: Blaze" in t for t in titles)
+    assert any("Evolution Chain" in t for t in titles)
+    assert any("Mega Charizard X" in t for t in titles)
+    assert any("Open on Bulbapedia" in t for t in titles)
+
+
+def test_enter_action_respects_setting(db: PokedexDB):
+    detail_cfg = PluginConfig(default_action="detail_view")
+    res_detail = handle_query("pikachu", db, detail_cfg)
+    assert res_detail[0].json_rpc_action["Method"] == "Flow.Launcher.ChangeQuery"
+    assert res_detail[0].json_rpc_action["DontHideAfterAction"] is True
+
+    web_cfg = PluginConfig(default_action="open_website", default_website="serebii")
+    res_web = handle_query("pikachu", db, web_cfg)
+    assert res_web[0].json_rpc_action["Method"] == "Flow.Launcher.OpenUrl"
+    assert "serebii.net" in res_web[0].json_rpc_action["Parameters"][0]
+
+
+def test_type_matchup_query_results(db: PokedexDB):
+    cfg = PluginConfig()
+    dual = handle_query("type fire/flying", db, cfg)
+    assert len(dual) == 2
+    assert "4×:" in dual[0].subtitle
+
+    single = handle_query("type fire", db, cfg)
+    assert len(single) == 3
+    assert any("Offensive Coverage" in r.title for r in single)
+
+
+def test_context_menu_includes_detail_and_links(db: PokedexDB):
+    cfg = PluginConfig(default_website="smogon")
+    search_res = handle_query("charizard", db, cfg)
+    ctx = handle_context_menu(search_res[0].context_data, cfg)
+    assert ctx[0].title == "View Full Details & Type Matchups"
+    assert ctx[1].title == "Open on Smogon"
+
+
+def test_main_py_json_rpc_invocation():
+    repo_root = Path(__file__).resolve().parent.parent
+    payload = json.dumps({"method": "query", "parameters": ["type fire/flying"]})
+    proc = subprocess.run(
+        [sys.executable, str(repo_root / "main.py"), payload],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=repo_root,
+    )
+    output = json.loads(proc.stdout)
+    assert "Result" in output
+    assert len(output["Result"]) == 2
+    assert "4×:" in output["Result"][0]["SubTitle"]
