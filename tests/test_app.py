@@ -64,9 +64,16 @@ def test_context_menu_opens_traversable_detail_submenu(db: PokedexDB):
     assert "Resistances & Immunities" in titles
     assert any("Ability: Blaze" in t for t in titles)
     assert "Evolution Chain" in titles
+    assert "Open on Bulbapedia" in titles
+
+
+def test_detail_query_mode_groups_forms_and_websites(db: PokedexDB):
+    cfg = PluginConfig()
+    detail = handle_query(":charizard|charizard", db, cfg)
+    titles = [r.title for r in detail]
+    assert titles[0] == "Back to 'charizard'"
     assert any("Mega Charizard X" in t for t in titles)
     assert "Open in Website…" in titles
-    assert not any(t.startswith("Open on ") for t in titles)
 
 
 def test_website_links_submenu(db: PokedexDB):

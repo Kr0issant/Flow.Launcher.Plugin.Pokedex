@@ -112,7 +112,7 @@ def _build_pokemon_detail_rows(
     icon_resolver: Callable[[int, str], str],
     prefetcher: Callable[[list[int], str], dict[int, str]] | None = None,
     back_query: str = "",
-    include_back_row: bool = False,
+    is_context_menu: bool = False,
 ) -> list[Result]:
     """Build concise, high-signal detail rows for both context-menu and :slug views."""
     api = p.launcher.api
@@ -125,11 +125,12 @@ def _build_pokemon_detail_rows(
     matchups = db.get_defensive_matchups(pokemon.type1, pokemon.type2)
     urls = pokemon_urls(pokemon, db)
     copy_summary = format_pokemon_copy_text(pokemon, db, abilities_map, matchups, lang)
+    poke_name = pokemon.localized_name(lang)
 
     results: list[Result] = []
     score = 100
 
-    if include_back_row:
+    if not is_context_menu:
         back_target = f"{keyword} {back_query}".rstrip() if back_query else f"{keyword} "
         back_r = Result(
             title=f"Back to '{back_query}'" if back_query else "Back to Pokedex",
@@ -217,39 +218,62 @@ def _build_pokemon_detail_rows(
         results.append(evo_r)
         score -= 3
 
-    # 6. Related Forms (Regional / Mega) for quick switching
-    for form in forms:
-        form_icon = prefetched.get(form.id) or icon_resolver(form.id, config.sprite_style)
-        form_r = Result(
-            title=f"Form: {form.localized_name(lang)}  —  {format_pokemon_types(form, db, lang)}",
-            subtitle=format_pokemon_stats(form, lang),
-            icon=form_icon,
+    # 6. Related Forms & Website Links
+    # Flow Launcher's ContextMenu filters in-place on ChangeQuery instead of exiting ContextMenu,
+    # so context-menu rows use direct actions (OpenUrl / Copy) while :slug query mode uses submenus.
+    if is_context_menu:
+        ordered_sites = [config.default_website] + [
+            s for s in WEBSITE_DISPLAY_NAMES if s != config.default_website
+        ]
+        for site in ordered_sites:
+            url = urls.get(site)
+            if not url:
+                continue
+            site_name = WEBSITE_DISPLAY_NAMES[site]
+            link_r = Result(
+                title=f"Open on {site_name}",
+                subtitle=f"View {poke_name} on {site_name}",
+                icon=WEBSITE_ICON_FILES.get(site, WEB_ICON),
+                score=score,
+            )
+            link_r.add_action(api.open_url(url))
+            results.append(link_r)
+            score -= 1
+    else:
+        for form in forms:
+            form_icon = prefetched.get(form.id) or icon_resolver(form.id, config.sprite_style)
+            form_types = format_pokemon_types(form, db, lang)
+            form_r = Result(
+                title=f"Form: {form.localized_name(lang)}  —  {form_types}",
+                subtitle=format_pokemon_stats(form, lang),
+                icon=form_icon,
+                score=score,
+            )
+            next_q = f"{keyword} :{form.slug}" + (f"|{back_query}" if back_query else "")
+            form_r.add_action(
+                api.change_query(next_q, requery=True),
+                dont_hide_after_action=True,
+            )
+            results.append(form_r)
+            score -= 2
+
+        site_names = ", ".join(
+            WEBSITE_DISPLAY_NAMES[s] for s in WEBSITE_DISPLAY_NAMES if urls.get(s)
+        )
+        links_query = f"{keyword} >links:pokemon:{pokemon.slug}" + (
+            f"|{back_query}" if back_query else ""
+        )
+        web_r = Result(
+            title="Open in Website…",
+            subtitle=site_names,
+            icon=WEB_ICON,
             score=score,
         )
-        next_q = f"{keyword} :{form.slug}" + (f"|{back_query}" if back_query else "")
-        form_r.add_action(
-            api.change_query(next_q, requery=True),
+        web_r.add_action(
+            api.change_query(links_query, requery=True),
             dont_hide_after_action=True,
         )
-        results.append(form_r)
-        score -= 2
-
-    # 7. Grouped "Open in Website..." submenu (keeps main detail submenu clean)
-    site_names = ", ".join(WEBSITE_DISPLAY_NAMES[s] for s in WEBSITE_DISPLAY_NAMES if urls.get(s))
-    links_query = f"{keyword} >links:pokemon:{pokemon.slug}" + (
-        f"|{back_query}" if back_query else ""
-    )
-    web_r = Result(
-        title="Open in Website…",
-        subtitle=site_names,
-        icon=WEB_ICON,
-        score=score,
-    )
-    web_r.add_action(
-        api.change_query(links_query, requery=True),
-        dont_hide_after_action=True,
-    )
-    results.append(web_r)
+        results.append(web_r)
 
     return results
 
@@ -599,7 +623,7 @@ def handle_query(
             icon_resolver,
             prefetcher,
             back_query=parsed.back_query,
-            include_back_row=True,
+            is_context_menu=False,
         )
 
     if parsed.mode == "type":
@@ -738,7 +762,7 @@ def handle_context_menu(
                 icon_resolver,
                 prefetcher,
                 back_query=orig_query,
-                include_back_row=False,
+                is_context_menu=True,
             )
 
     # For Moves, Abilities, Items, Natures: clean website links submenu
