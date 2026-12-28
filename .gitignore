@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Bundled runtime dependencies (built in CI or locally for testing)
+lib/
+
+# Runtime sprite cache & build script download cache
+cache/
+scripts/_cache/
+
+# Release artifacts
+*.zip
+*.log
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

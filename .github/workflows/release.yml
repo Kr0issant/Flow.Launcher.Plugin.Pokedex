@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Read plugin version
+        id: version
+        run: |
+          VERSION=$(python -c "import json; print(json.load(open('plugin.json', encoding='utf-8'))['Version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match plugin.json Version v${VERSION}"
+            exit 1
+          fi
+
+      - name: Install runtime dependencies into ./lib
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -t ./lib
+
+      - name: Run unit tests
+        run: |
+          pip install pytest
+          pytest -v
+
+      - name: Build plugin zip
+        run: |
+          zip -r Flow.Launcher.Plugin.Pokedex.zip \
+            main.py \
+            plugin.json \
+            SettingsTemplate.yaml \
+            LICENSE \
+            README.md \
+            plugin \
+            lib \
+            data \
+            Images \
+            -x '*/__pycache__/*' '*.pyc' '*.pyo'
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Flow.Launcher.Plugin.Pokedex.zip
+          tag_name: "v${{ steps.version.outputs.version }}"
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

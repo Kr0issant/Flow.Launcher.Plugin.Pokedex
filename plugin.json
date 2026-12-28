@@ -1,0 +1,12 @@
+{
+  "ID": "eda56b23-b5c5-48d9-be0d-05ccb907c86d",
+  "ActionKeyword": "pk",
+  "Name": "Pokedex",
+  "Description": "Search Pokemon, type matchups, moves, abilities, items, and natures",
+  "Author": "Kr0issant (originally by Galedrim)",
+  "Version": "3.0.0",
+  "Language": "python",
+  "Website": "https://github.com/Kr0issant/Flow.Launcher.Plugin.Pokedex",
+  "IcoPath": "Images\\app.png",
+  "ExecuteFileName": "main.py"
+}
