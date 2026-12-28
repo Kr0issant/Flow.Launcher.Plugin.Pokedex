@@ -38,6 +38,7 @@ from plugin.formatters import (
     primary_url,
 )
 from plugin.search import parse_query
+from plugin.sprites import SpriteCache
 
 APP_ICON = "Images/app.png"
 ABILITY_ICON = "Images/ability.png"
@@ -103,6 +104,7 @@ def _build_pokemon_detail_results(
     keyword: str,
     p: Plugin,
     icon_resolver: Callable[[int, str], str],
+    prefetcher: Callable[[list[int], str], dict[int, str]] | None = None,
 ) -> list[Result]:
     api = p.launcher.api
     pokemon = db.get_pokemon_by_slug(slug)
@@ -117,7 +119,11 @@ def _build_pokemon_detail_results(
         return [r]
 
     lang = config.language
-    poke_icon = icon_resolver(pokemon.id, config.sprite_style)
+    forms = [f for f in db.get_pokemon_forms(pokemon.species_id) if f.slug != pokemon.slug]
+    prefetched = (
+        prefetcher([pokemon.id, *[f.id for f in forms]], config.sprite_style) if prefetcher else {}
+    )
+    poke_icon = prefetched.get(pokemon.id) or icon_resolver(pokemon.id, config.sprite_style)
     abilities_map = db.get_abilities_by_slugs([a.slug for a in pokemon.abilities])
     matchups = db.get_defensive_matchups(pokemon.type1, pokemon.type2)
     urls = pokemon_urls(pokemon, db)
@@ -205,9 +211,8 @@ def _build_pokemon_detail_results(
         score -= 3
 
     # 6. Related Forms (Regional / Mega) for quick switching
-    forms = [f for f in db.get_pokemon_forms(pokemon.species_id) if f.slug != pokemon.slug]
     for form in forms:
-        form_icon = icon_resolver(form.id, config.sprite_style)
+        form_icon = prefetched.get(form.id) or icon_resolver(form.id, config.sprite_style)
         form_res = Result(
             title=f"Form: {form.localized_name(lang)} — {format_pokemon_types(form, db, lang)}",
             subtitle=f"{format_pokemon_stats(form, lang)}  •  Enter to view details",
@@ -461,6 +466,7 @@ def handle_query(
     keyword: str = "pk",
     p: Plugin = plugin,
     icon_resolver: Callable[[int, str], str] = _default_icon_resolver,
+    prefetcher: Callable[[list[int], str], dict[int, str]] | None = None,
 ) -> list[Result]:
     parsed = parse_query(raw_query)
 
@@ -468,7 +474,9 @@ def handle_query(
         return _build_help_results(keyword, p)
 
     if parsed.mode == "detail":
-        return _build_pokemon_detail_results(parsed.term, db, config, keyword, p, icon_resolver)
+        return _build_pokemon_detail_results(
+            parsed.term, db, config, keyword, p, icon_resolver, prefetcher
+        )
 
     if parsed.mode == "type":
         return _build_type_matchup_results(parsed.type_tokens, db, config, keyword, p)
@@ -483,10 +491,18 @@ def handle_query(
             mons = db.search_pokemon(term, categories=cats, limit=25)
             ab_slugs = list({a.slug for m in mons for a in m.abilities})
             ab_map = db.get_abilities_by_slugs(ab_slugs)
+            prefetched = prefetcher([m.id for m in mons], config.sprite_style) if prefetcher else {}
             for idx, mon in enumerate(mons):
                 results.append(
                     _pokemon_to_result(
-                        mon, db, ab_map, config, keyword, p, icon_resolver, score=100 - idx
+                        mon,
+                        db,
+                        ab_map,
+                        config,
+                        keyword,
+                        p,
+                        lambda pid, st, pf=prefetched: pf.get(pid) or icon_resolver(pid, st),
+                        score=100 - idx,
                     )
                 )
         elif cat == "ability":
@@ -517,10 +533,18 @@ def handle_query(
         mons = db.search_pokemon(term, categories=cats, limit=12)
         ab_slugs = list({a.slug for m in mons for a in m.abilities})
         ab_map = db.get_abilities_by_slugs(ab_slugs)
+        prefetched = prefetcher([m.id for m in mons], config.sprite_style) if prefetcher else {}
         for idx, mon in enumerate(mons):
             results.append(
                 _pokemon_to_result(
-                    mon, db, ab_map, config, keyword, p, icon_resolver, score=100 - idx
+                    mon,
+                    db,
+                    ab_map,
+                    config,
+                    keyword,
+                    p,
+                    lambda pid, st, pf=prefetched: pf.get(pid) or icon_resolver(pid, st),
+                    score=100 - idx,
                 )
             )
 
@@ -619,8 +643,17 @@ def handle_context_menu(
 def query(query_str: str) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
+    sprites = SpriteCache()
     with PokedexDB(DATA_DB_PATH) as db:
-        results = handle_query(query_str, db, config, keyword=keyword, p=plugin)
+        results = handle_query(
+            query_str,
+            db,
+            config,
+            keyword=keyword,
+            p=plugin,
+            icon_resolver=sprites.fetch_one,
+            prefetcher=sprites.prefetch,
+        )
     return send_results(results)
 
 
