@@ -342,6 +342,61 @@ class PokedexDB:
         ).fetchall()
         return [_row_to_pokemon(r) for r in rows]
 
+    def get_pokemon_by_evolution_chain(
+        self,
+        chain_id: int,
+        categories: tuple[str, ...] = ("national", "regional", "mega"),
+    ) -> list[PokemonEntry]:
+        if not categories:
+            return []
+        placeholders = ",".join("?" for _ in categories)
+        rows = self._conn.execute(
+            f"SELECT * FROM pokemon "
+            f"WHERE evolution_chain_id = ? AND category IN ({placeholders}) "
+            "ORDER BY species_id, "
+            "CASE category WHEN 'national' THEN 0 WHEN 'regional' THEN 1 ELSE 2 END, id",
+            (chain_id, *categories),
+        ).fetchall()
+        return [_row_to_pokemon(r) for r in rows]
+
+    def search_pokemon_with_evolution_line(
+        self,
+        query: str,
+        categories: tuple[str, ...] = ("national", "regional", "mega"),
+        limit: int = 20,
+    ) -> list[PokemonEntry]:
+        """Search Pokemon and include full evolution line + forms for top matched species."""
+        direct = self.search_pokemon(query, categories=categories, limit=limit)
+        if not direct or not query.strip():
+            return direct
+
+        # Collect distinct evolution chains from top direct hits (at most 2 chains to avoid noise)
+        seen_ids: set[int] = set()
+        ordered: list[PokemonEntry] = []
+
+        # Put direct matches first
+        for mon in direct:
+            if mon.id not in seen_ids:
+                seen_ids.add(mon.id)
+                ordered.append(mon)
+
+        top_chains: list[int] = []
+        for mon in direct[:3]:
+            if mon.evolution_chain_id and mon.evolution_chain_id not in top_chains:
+                top_chains.append(mon.evolution_chain_id)
+            if len(top_chains) >= 2:
+                break
+
+        for chain_id in top_chains:
+            for rel in self.get_pokemon_by_evolution_chain(chain_id, categories=categories):
+                if rel.id not in seen_ids:
+                    seen_ids.add(rel.id)
+                    ordered.append(rel)
+                if len(ordered) >= limit:
+                    return ordered[:limit]
+
+        return ordered[:limit]
+
     def search_pokemon(
         self,
         query: str,
@@ -431,7 +486,9 @@ class PokedexDB:
             for r in rows
         }
 
-    def search_abilities(self, query: str, limit: int = 10) -> list[AbilityEntry]:
+    def search_abilities(
+        self, query: str, limit: int = 10, prefix_only: bool = False
+    ) -> list[AbilityEntry]:
         q = query.strip().lower()
         if not q:
             rows = self._conn.execute(
@@ -439,7 +496,7 @@ class PokedexDB:
             ).fetchall()
         else:
             prefix = f"{q}%"
-            contains = f"%{q}%"
+            pattern = prefix if prefix_only else f"%{q}%"
             rows = self._conn.execute(
                 """
                 SELECT * FROM abilities
@@ -455,7 +512,7 @@ class PokedexDB:
                   name_en
                 LIMIT ?
                 """,
-                (contains, contains, contains, q, q, q, prefix, prefix, limit),
+                (pattern, pattern, pattern, q, q, q, prefix, prefix, limit),
             ).fetchall()
         return [
             AbilityEntry(
@@ -470,7 +527,9 @@ class PokedexDB:
             for r in rows
         ]
 
-    def search_natures(self, query: str, limit: int = 10) -> list[NatureEntry]:
+    def search_natures(
+        self, query: str, limit: int = 10, prefix_only: bool = False
+    ) -> list[NatureEntry]:
         q = query.strip().lower()
         if not q:
             rows = self._conn.execute(
@@ -478,7 +537,7 @@ class PokedexDB:
             ).fetchall()
         else:
             prefix = f"{q}%"
-            contains = f"%{q}%"
+            pattern = prefix if prefix_only else f"%{q}%"
             rows = self._conn.execute(
                 """
                 SELECT * FROM natures
@@ -494,7 +553,7 @@ class PokedexDB:
                   name_en
                 LIMIT ?
                 """,
-                (contains, contains, contains, q, q, q, prefix, prefix, limit),
+                (pattern, pattern, pattern, q, q, q, prefix, prefix, limit),
             ).fetchall()
         return [
             NatureEntry(
@@ -508,7 +567,9 @@ class PokedexDB:
             for r in rows
         ]
 
-    def search_moves(self, query: str, limit: int = 10) -> list[MoveEntry]:
+    def search_moves(
+        self, query: str, limit: int = 10, prefix_only: bool = False
+    ) -> list[MoveEntry]:
         q = query.strip().lower()
         if not q:
             rows = self._conn.execute(
@@ -516,7 +577,7 @@ class PokedexDB:
             ).fetchall()
         else:
             prefix = f"{q}%"
-            contains = f"%{q}%"
+            pattern = prefix if prefix_only else f"%{q}%"
             rows = self._conn.execute(
                 """
                 SELECT * FROM moves
@@ -532,7 +593,7 @@ class PokedexDB:
                   name_en
                 LIMIT ?
                 """,
-                (contains, contains, contains, q, q, q, prefix, prefix, limit),
+                (pattern, pattern, pattern, q, q, q, prefix, prefix, limit),
             ).fetchall()
         return [
             MoveEntry(
@@ -553,7 +614,9 @@ class PokedexDB:
             for r in rows
         ]
 
-    def search_items(self, query: str, limit: int = 10) -> list[ItemEntry]:
+    def search_items(
+        self, query: str, limit: int = 10, prefix_only: bool = False
+    ) -> list[ItemEntry]:
         q = query.strip().lower()
         if not q:
             rows = self._conn.execute(
@@ -561,7 +624,7 @@ class PokedexDB:
             ).fetchall()
         else:
             prefix = f"{q}%"
-            contains = f"%{q}%"
+            pattern = prefix if prefix_only else f"%{q}%"
             rows = self._conn.execute(
                 """
                 SELECT * FROM items
@@ -577,7 +640,7 @@ class PokedexDB:
                   name_en
                 LIMIT ?
                 """,
-                (contains, contains, contains, q, q, q, prefix, prefix, limit),
+                (pattern, pattern, pattern, q, q, q, prefix, prefix, limit),
             ).fetchall()
         return [
             ItemEntry(

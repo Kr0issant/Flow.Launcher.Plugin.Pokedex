@@ -1,4 +1,4 @@
-"""Query parsing for general search, category prefixes, type matchups, and detail views."""
+"""Query parsing for general search, category prefixes, type matchups, and submenus."""
 
 from __future__ import annotations
 
@@ -23,15 +23,14 @@ CATEGORY_PREFIXES = {
     "items": "item",
 }
 
-TYPE_COMMAND_PREFIXES = ("type", "types", "weak", "matchup", "t")
-
 
 @dataclass(frozen=True)
 class ParsedQuery:
-    mode: str  # "help", "detail", "type", "category", "general"
+    mode: str  # "help", "detail", "links", "type", "category", "general"
     term: str = ""
     category: str | None = None
     type_tokens: tuple[str, ...] = ()
+    back_query: str = ""
 
 
 def parse_query(raw_query: str) -> ParsedQuery:
@@ -39,11 +38,31 @@ def parse_query(raw_query: str) -> ParsedQuery:
     if not q:
         return ParsedQuery(mode="help")
 
-    # Detail view: ":charizard" or ":charizard-mega-x"
+    # Website links submenu: ">links:pokemon:charizard" or ">links:pokemon:charizard|charizard"
+    if q.startswith(">links:"):
+        rest = q[len(">links:") :].strip()
+        back_query = ""
+        if "|" in rest:
+            rest, back_query = rest.split("|", 1)
+        parts = rest.split(":", 1)
+        if len(parts) == 2 and parts[0] and parts[1]:
+            return ParsedQuery(
+                mode="links",
+                category=parts[0].strip().lower(),
+                term=parts[1].strip().lower(),
+                back_query=back_query.strip(),
+            )
+        return ParsedQuery(mode="help")
+
+    # Detail view: ":charizard" or ":charizard|charizard"
     if q.startswith(":"):
-        slug = q[1:].strip().lower()
+        rest = q[1:].strip()
+        back_query = ""
+        if "|" in rest:
+            rest, back_query = rest.split("|", 1)
+        slug = rest.strip().lower()
         if slug:
-            return ParsedQuery(mode="detail", term=slug)
+            return ParsedQuery(mode="detail", term=slug, back_query=back_query.strip())
         return ParsedQuery(mode="help")
 
     # Explicit type matchup command: "type", "type fire", "type fire/flying", "weak dragon ice"

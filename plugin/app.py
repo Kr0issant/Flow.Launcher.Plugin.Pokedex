@@ -1,4 +1,4 @@
-"""pyFlowLauncher plugin entry points, result builders, and context menu handlers."""
+"""pyFlowLauncher plugin entry points, result builders, and traversable submenus."""
 
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ from plugin.formatters import (
     WEBSITE_DISPLAY_NAMES,
     WEBSITE_ICON_FILES,
     ability_urls,
+    compute_highlight_indices,
+    format_move_subtitle,
     format_move_title,
     format_nature_subtitle,
     format_offensive_line,
@@ -46,6 +48,12 @@ MOVE_ICON = "Images/move.png"
 ITEM_ICON = "Images/item.png"
 NATURE_ICON = "Images/nature.png"
 TYPE_ICON = "Images/type.png"
+STATS_ICON = "Images/stats.png"
+WEAKNESS_ICON = "Images/weakness.png"
+RESIST_ICON = "Images/resist.png"
+EVOLUTION_ICON = "Images/evolution.png"
+WEB_ICON = "Images/web.png"
+BACK_ICON = "Images/back.png"
 
 plugin = Plugin()
 
@@ -68,24 +76,22 @@ def _build_help_results(keyword: str, p: Plugin) -> list[Result]:
     api = p.launcher.api
     tips = [
         (
-            "Search Pokemon, Moves, Abilities, Items, or Natures",
-            f"Try '{keyword} charizard', '{keyword} #25', "
-            "or press Enter on any Pokemon for full details",
+            "Search Pokemon & Evolution Lines",
+            f"Type a name or Dex # (e.g. '{keyword} charizard', '{keyword} #25')  •  "
+            "Enter: open site  •  → / Shift+Enter: details & matchups",
             f"{keyword} charizard",
             APP_ICON,
         ),
         (
             "Type Matchups & Weaknesses",
-            f"Try '{keyword} type fire', '{keyword} type dragon/flying', "
-            f"or '{keyword} water/ground'",
+            f"Try '{keyword} type fire', '{keyword} type fire/flying', or '{keyword} water/ground'",
             f"{keyword} type fire/flying",
             TYPE_ICON,
         ),
         (
-            "Filter by Category",
-            "Prefixes: 'move:', 'ability:', 'item:', 'nature:', 'dex:' "
-            f"(e.g. '{keyword} move:earthquake')",
-            f"{keyword} move:",
+            "Filter Moves, Abilities, Items, or Natures",
+            f"Prefixes: 'move:', 'ability:', 'item:', 'nature:' (e.g. '{keyword} move:earthquake')",
+            f"{keyword} move:earthquake",
             MOVE_ICON,
         ),
     ]
@@ -97,33 +103,24 @@ def _build_help_results(keyword: str, p: Plugin) -> list[Result]:
     return results
 
 
-def _build_pokemon_detail_results(
-    slug: str,
+def _build_pokemon_detail_rows(
+    pokemon: PokemonEntry,
     db: PokedexDB,
     config: PluginConfig,
     keyword: str,
     p: Plugin,
     icon_resolver: Callable[[int, str], str],
     prefetcher: Callable[[list[int], str], dict[int, str]] | None = None,
+    back_query: str = "",
+    include_back_row: bool = False,
 ) -> list[Result]:
+    """Build concise, high-signal detail rows for both context-menu and :slug views."""
     api = p.launcher.api
-    pokemon = db.get_pokemon_by_slug(slug)
-    if not pokemon:
-        r = Result(
-            title=f"Pokemon '{slug}' not found",
-            subtitle=f"Press Enter to return to '{keyword}' search",
-            icon=APP_ICON,
-            score=100,
-        )
-        r.add_action(api.change_query(f"{keyword} ", requery=True), dont_hide_after_action=True)
-        return [r]
-
     lang = config.language
     forms = [f for f in db.get_pokemon_forms(pokemon.species_id) if f.slug != pokemon.slug]
     prefetched = (
         prefetcher([pokemon.id, *[f.id for f in forms]], config.sprite_style) if prefetcher else {}
     )
-    poke_icon = prefetched.get(pokemon.id) or icon_resolver(pokemon.id, config.sprite_style)
     abilities_map = db.get_abilities_by_slugs([a.slug for a in pokemon.abilities])
     matchups = db.get_defensive_matchups(pokemon.type1, pokemon.type2)
     urls = pokemon_urls(pokemon, db)
@@ -132,47 +129,58 @@ def _build_pokemon_detail_results(
     results: list[Result] = []
     score = 100
 
-    # 1. Overview & Base Stats (Enter copies full summary)
-    overview = Result(
-        title=format_pokemon_title(pokemon, db, lang),
+    if include_back_row:
+        back_target = f"{keyword} {back_query}".rstrip() if back_query else f"{keyword} "
+        back_r = Result(
+            title=f"Back to '{back_query}'" if back_query else "Back to Pokedex",
+            subtitle=format_pokemon_title(pokemon, db, lang),
+            icon=BACK_ICON,
+            score=score,
+        )
+        back_r.add_action(api.change_query(back_target, requery=True), dont_hide_after_action=True)
+        results.append(back_r)
+        score -= 5
+
+    # 1. Base Stats (Enter copies full Pokemon summary)
+    stats_r = Result(
+        title=f"Base Stats  (BST {pokemon.bst})",
         subtitle=f"{format_pokemon_stats(pokemon, lang)}  •  Enter to copy summary",
-        icon=poke_icon,
+        icon=STATS_ICON,
         score=score,
         copy_text=copy_summary,
-        context_data=[{"urls": urls, "copy_text": copy_summary}],
     )
-    overview.add_action(api.copy_to_clipboard(copy_summary))
-    results.append(overview)
+    stats_r.add_action(api.copy_to_clipboard(copy_summary))
+    results.append(stats_r)
     score -= 5
 
     # 2. Defensive Weaknesses
     weak_line = format_weaknesses_line(matchups, lang)
-    weak_res = Result(
-        title="Weaknesses (Takes Extra Damage From)",
+    weak_r = Result(
+        title="Weaknesses",
         subtitle=weak_line,
-        icon=TYPE_ICON,
+        icon=WEAKNESS_ICON,
         score=score,
         copy_text=f"{pokemon.localized_name(lang)} Weaknesses: {weak_line}",
     )
-    weak_res.add_action(
+    weak_r.add_action(
         api.copy_to_clipboard(f"{pokemon.localized_name(lang)} Weaknesses: {weak_line}")
     )
-    results.append(weak_res)
+    results.append(weak_r)
     score -= 5
 
     # 3. Resistances & Immunities
     resist_line = format_resistances_line(matchups, lang)
-    resist_res = Result(
+    resist_r = Result(
         title="Resistances & Immunities",
         subtitle=resist_line,
-        icon=TYPE_ICON,
+        icon=RESIST_ICON,
         score=score,
         copy_text=f"{pokemon.localized_name(lang)} Resistances: {resist_line}",
     )
-    resist_res.add_action(
+    resist_r.add_action(
         api.copy_to_clipboard(f"{pokemon.localized_name(lang)} Resistances: {resist_line}")
     )
-    results.append(resist_res)
+    results.append(resist_r)
     score -= 5
 
     # 4. Abilities
@@ -183,50 +191,120 @@ def _build_pokemon_detail_results(
         tag = "Hidden Ability" if ref.is_hidden else "Ability"
         ab_urls = ability_urls(ab)
         ab_url = primary_url(ab_urls, config.default_website)
-        ab_res = Result(
+        ab_r = Result(
             title=f"{tag}: {ab.localized_name(lang)}",
             subtitle=ab.localized_effect(lang) or "No description available",
             icon=ABILITY_ICON,
             score=score,
             copy_text=f"{ab.localized_name(lang)}: {ab.localized_effect(lang)}",
-            context_data=[{"urls": ab_urls}],
         )
         if ab_url:
-            ab_res.add_action(api.open_url(ab_url))
-        results.append(ab_res)
+            ab_r.add_action(api.open_url(ab_url))
+        results.append(ab_r)
         score -= 2
 
-    # 5. Evolution Chain
+    # 5. Evolution Chain (only if the Pokemon actually evolves)
     evo_str = pokemon.localized_evolution(lang)
-    if evo_str:
-        evo_res = Result(
+    if evo_str and "→" in evo_str:
+        evo_r = Result(
             title="Evolution Chain",
             subtitle=evo_str,
-            icon=APP_ICON,
+            icon=EVOLUTION_ICON,
             score=score,
             copy_text=evo_str,
         )
-        evo_res.add_action(api.copy_to_clipboard(evo_str))
-        results.append(evo_res)
+        evo_r.add_action(api.copy_to_clipboard(evo_str))
+        results.append(evo_r)
         score -= 3
 
     # 6. Related Forms (Regional / Mega) for quick switching
     for form in forms:
         form_icon = prefetched.get(form.id) or icon_resolver(form.id, config.sprite_style)
-        form_res = Result(
-            title=f"Form: {form.localized_name(lang)} — {format_pokemon_types(form, db, lang)}",
-            subtitle=f"{format_pokemon_stats(form, lang)}  •  Enter to view details",
+        form_r = Result(
+            title=f"Form: {form.localized_name(lang)}  —  {format_pokemon_types(form, db, lang)}",
+            subtitle=format_pokemon_stats(form, lang),
             icon=form_icon,
             score=score,
         )
-        form_res.add_action(
-            api.change_query(f"{keyword} :{form.slug}", requery=True),
+        next_q = f"{keyword} :{form.slug}" + (f"|{back_query}" if back_query else "")
+        form_r.add_action(
+            api.change_query(next_q, requery=True),
             dont_hide_after_action=True,
         )
-        results.append(form_res)
+        results.append(form_r)
         score -= 2
 
-    # 7. Quick Reference Links (default website first)
+    # 7. Grouped "Open in Website..." submenu (keeps main detail submenu clean)
+    site_names = ", ".join(WEBSITE_DISPLAY_NAMES[s] for s in WEBSITE_DISPLAY_NAMES if urls.get(s))
+    links_query = f"{keyword} >links:pokemon:{pokemon.slug}" + (
+        f"|{back_query}" if back_query else ""
+    )
+    web_r = Result(
+        title="Open in Website…",
+        subtitle=site_names,
+        icon=WEB_ICON,
+        score=score,
+    )
+    web_r.add_action(
+        api.change_query(links_query, requery=True),
+        dont_hide_after_action=True,
+    )
+    results.append(web_r)
+
+    return results
+
+
+def _build_links_submenu(
+    kind: str,
+    slug: str,
+    back_query: str,
+    db: PokedexDB,
+    config: PluginConfig,
+    keyword: str,
+    p: Plugin,
+) -> list[Result]:
+    api = p.launcher.api
+    urls: dict[str, str] = {}
+    label = slug
+
+    if kind == "pokemon":
+        mon = db.get_pokemon_by_slug(slug)
+        if mon:
+            urls = pokemon_urls(mon, db)
+            label = mon.localized_name(config.language)
+    elif kind == "ability":
+        ab = db.get_abilities_by_slugs([slug]).get(slug)
+        if ab:
+            urls = ability_urls(ab)
+            label = ab.localized_name(config.language)
+    elif kind == "move":
+        moves = db.search_moves(slug, limit=1)
+        if moves:
+            urls = move_urls(moves[0])
+            label = moves[0].localized_name(config.language)
+    elif kind == "item":
+        items = db.search_items(slug, limit=1)
+        if items:
+            urls = item_urls(items[0])
+            label = items[0].localized_name(config.language)
+    elif kind == "nature":
+        urls = nature_urls()
+        label = slug.title()
+
+    results: list[Result] = []
+    score = 100
+
+    back_target = f"{keyword} {back_query}".rstrip() if back_query else f"{keyword} {label}"
+    back_r = Result(
+        title=f"Back to {back_query or label}",
+        subtitle="Return to search results",
+        icon=BACK_ICON,
+        score=score,
+    )
+    back_r.add_action(api.change_query(back_target, requery=True), dont_hide_after_action=True)
+    results.append(back_r)
+    score -= 5
+
     ordered_sites = [config.default_website] + [
         s for s in WEBSITE_DISPLAY_NAMES if s != config.default_website
     ]
@@ -235,14 +313,14 @@ def _build_pokemon_detail_results(
         if not url:
             continue
         site_name = WEBSITE_DISPLAY_NAMES[site]
-        link_res = Result(
+        r = Result(
             title=f"Open on {site_name}",
-            subtitle=url,
-            icon=WEBSITE_ICON_FILES.get(site, APP_ICON),
+            subtitle=f"View {label} on {site_name}",
+            icon=WEBSITE_ICON_FILES.get(site, WEB_ICON),
             score=score,
         )
-        link_res.add_action(api.open_url(url))
-        results.append(link_res)
+        r.add_action(api.open_url(url))
+        results.append(r)
         score -= 1
 
     return results
@@ -262,9 +340,7 @@ def _build_type_matchup_results(
         all_names = ", ".join(format_type(t, lang) for t in db.all_types())
         r = Result(
             title="Type Matchup Lookup",
-            subtitle=(
-                f"Type one or two types (e.g. '{keyword} type fire/flying'). Types: {all_names}"
-            ),
+            subtitle=f"Enter 1 or 2 types (e.g. '{keyword} type fire/flying')\n{all_names}",
             icon=TYPE_ICON,
             score=100,
         )
@@ -293,7 +369,7 @@ def _build_type_matchup_results(
     assert t1 is not None
     t2 = resolved[1] if len(resolved) > 1 else None
     type_header = (
-        f"{format_type(t1, lang)} | {format_type(t2, lang)}"
+        f"{format_type(t1, lang)} · {format_type(t2, lang)}"
         if (t2 and t2.slug != t1.slug)
         else format_type(t1, lang)
     )
@@ -305,9 +381,9 @@ def _build_type_matchup_results(
     results: list[Result] = []
 
     weak_r = Result(
-        title=f"{type_header} — Weaknesses (Defense)",
+        title=f"{type_header}  —  Weaknesses",
         subtitle=weak_line,
-        icon=TYPE_ICON,
+        icon=WEAKNESS_ICON,
         score=100,
         copy_text=f"{type_header} Weaknesses: {weak_line}",
     )
@@ -315,21 +391,20 @@ def _build_type_matchup_results(
     results.append(weak_r)
 
     resist_r = Result(
-        title=f"{type_header} — Resistances & Immunities (Defense)",
+        title=f"{type_header}  —  Resistances & Immunities",
         subtitle=resist_line,
-        icon=TYPE_ICON,
+        icon=RESIST_ICON,
         score=95,
         copy_text=f"{type_header} Resistances: {resist_line}",
     )
     resist_r.add_action(api.copy_to_clipboard(f"{type_header} Resistances: {resist_line}"))
     results.append(resist_r)
 
-    # For single-type queries, also display offensive coverage
     if not t2 or t2.slug == t1.slug:
         offensive = db.get_offensive_matchups(t1.slug)
         off_line = format_offensive_line(offensive, lang)
         off_r = Result(
-            title=f"{type_header} — Offensive Coverage (Attack)",
+            title=f"{type_header}  —  Offensive Coverage",
             subtitle=off_line,
             icon=TYPE_ICON,
             score=90,
@@ -347,6 +422,7 @@ def _pokemon_to_result(
     abilities_map: dict[str, AbilityEntry],
     config: PluginConfig,
     keyword: str,
+    raw_term: str,
     p: Plugin,
     icon_resolver: Callable[[int, str], str],
     score: int,
@@ -356,64 +432,74 @@ def _pokemon_to_result(
     urls = pokemon_urls(pokemon, db)
     default_url = primary_url(urls, config.default_website)
     poke_icon = icon_resolver(pokemon.id, config.sprite_style)
+    matchups = db.get_defensive_matchups(pokemon.type1, pokemon.type2)
+    title = format_pokemon_title(pokemon, db, lang)
 
     r = Result(
-        title=format_pokemon_title(pokemon, db, lang),
-        subtitle=format_pokemon_subtitle(pokemon, abilities_map, lang),
+        title=title,
+        subtitle=format_pokemon_subtitle(pokemon, abilities_map, matchups, lang),
         icon=poke_icon,
         score=score,
-        auto_complete_text=f"{keyword} :{pokemon.slug}",
+        title_highlight_data=compute_highlight_indices(title, raw_term),
+        auto_complete_text=f"{keyword} {pokemon.localized_name(lang)}",
         context_data=[
             {
                 "kind": "pokemon",
                 "slug": pokemon.slug,
-                "urls": urls,
+                "query": raw_term,
             }
         ],
     )
-    if config.default_action == "open_website" and default_url:
-        r.add_action(api.open_url(default_url))
-    else:
+    if config.default_action == "detail_view":
+        next_q = f"{keyword} :{pokemon.slug}" + (f"|{raw_term}" if raw_term else "")
         r.add_action(
-            api.change_query(f"{keyword} :{pokemon.slug}", requery=True),
+            api.change_query(next_q, requery=True),
             dont_hide_after_action=True,
         )
+    elif default_url:
+        r.add_action(api.open_url(default_url))
     return r
 
 
 def _ability_to_result(
-    ability: AbilityEntry, config: PluginConfig, p: Plugin, score: int
+    ability: AbilityEntry, config: PluginConfig, raw_term: str, p: Plugin, score: int
 ) -> Result:
     api = p.launcher.api
     lang = config.language
     urls = ability_urls(ability)
     url = primary_url(urls, config.default_website)
+    title = f"{ability.localized_name(lang)}  —  Ability"
     r = Result(
-        title=f"Ability: {ability.localized_name(lang)}",
+        title=title,
         subtitle=ability.localized_effect(lang) or "No description available",
         icon=ABILITY_ICON,
         score=score,
+        title_highlight_data=compute_highlight_indices(title, raw_term),
         copy_text=f"{ability.localized_name(lang)}: {ability.localized_effect(lang)}",
-        context_data=[{"urls": urls}],
+        context_data=[{"kind": "ability", "slug": ability.slug, "urls": urls, "query": raw_term}],
     )
     if url:
         r.add_action(api.open_url(url))
     return r
 
 
-def _nature_to_result(nature: NatureEntry, config: PluginConfig, p: Plugin, score: int) -> Result:
+def _nature_to_result(
+    nature: NatureEntry, config: PluginConfig, raw_term: str, p: Plugin, score: int
+) -> Result:
     api = p.launcher.api
     lang = config.language
     urls = nature_urls()
     url = primary_url(urls, config.default_website)
     sub = format_nature_subtitle(nature, lang)
+    title = f"{nature.localized_name(lang)}  —  Nature"
     r = Result(
-        title=f"Nature: {nature.localized_name(lang)}",
+        title=title,
         subtitle=sub,
         icon=NATURE_ICON,
         score=score,
+        title_highlight_data=compute_highlight_indices(title, raw_term),
         copy_text=f"{nature.localized_name(lang)}: {sub}",
-        context_data=[{"urls": urls}],
+        context_data=[{"kind": "nature", "slug": nature.slug, "urls": urls, "query": raw_term}],
     )
     if url:
         r.add_action(api.open_url(url))
@@ -421,38 +507,44 @@ def _nature_to_result(nature: NatureEntry, config: PluginConfig, p: Plugin, scor
 
 
 def _move_to_result(
-    move: MoveEntry, db: PokedexDB, config: PluginConfig, p: Plugin, score: int
+    move: MoveEntry, db: PokedexDB, config: PluginConfig, raw_term: str, p: Plugin, score: int
 ) -> Result:
     api = p.launcher.api
     lang = config.language
     urls = move_urls(move)
     url = primary_url(urls, config.default_website)
     title = format_move_title(move, db, lang)
+    sub = format_move_subtitle(move, lang)
     r = Result(
         title=title,
-        subtitle=move.localized_effect(lang) or "No description available",
+        subtitle=sub,
         icon=MOVE_ICON,
         score=score,
-        copy_text=f"{title}\n{move.localized_effect(lang)}",
-        context_data=[{"urls": urls}],
+        title_highlight_data=compute_highlight_indices(title, raw_term),
+        copy_text=f"{title}\n{sub}",
+        context_data=[{"kind": "move", "slug": move.slug, "urls": urls, "query": raw_term}],
     )
     if url:
         r.add_action(api.open_url(url))
     return r
 
 
-def _item_to_result(item: ItemEntry, config: PluginConfig, p: Plugin, score: int) -> Result:
+def _item_to_result(
+    item: ItemEntry, config: PluginConfig, raw_term: str, p: Plugin, score: int
+) -> Result:
     api = p.launcher.api
     lang = config.language
     urls = item_urls(item)
     url = primary_url(urls, config.default_website)
+    title = f"{item.localized_name(lang)}  —  Item"
     r = Result(
-        title=f"Item: {item.localized_name(lang)}",
+        title=title,
         subtitle=item.localized_effect(lang) or item.category.replace("-", " ").title(),
         icon=ITEM_ICON,
         score=score,
+        title_highlight_data=compute_highlight_indices(title, raw_term),
         copy_text=f"{item.localized_name(lang)}: {item.localized_effect(lang)}",
-        context_data=[{"urls": urls}],
+        context_data=[{"kind": "item", "slug": item.slug, "urls": urls, "query": raw_term}],
     )
     if url:
         r.add_action(api.open_url(url))
@@ -473,9 +565,41 @@ def handle_query(
     if parsed.mode == "help":
         return _build_help_results(keyword, p)
 
+    if parsed.mode == "links":
+        return _build_links_submenu(
+            parsed.category or "pokemon",
+            parsed.term,
+            parsed.back_query,
+            db,
+            config,
+            keyword,
+            p,
+        )
+
     if parsed.mode == "detail":
-        return _build_pokemon_detail_results(
-            parsed.term, db, config, keyword, p, icon_resolver, prefetcher
+        mon = db.get_pokemon_by_slug(parsed.term)
+        if not mon:
+            back = f"{keyword} {parsed.back_query}".rstrip() if parsed.back_query else f"{keyword} "
+            r = Result(
+                title=f"Pokemon '{parsed.term}' not found",
+                subtitle="Press Enter to return to Pokedex search",
+                icon=BACK_ICON,
+                score=100,
+            )
+            r.add_action(
+                p.launcher.api.change_query(back, requery=True), dont_hide_after_action=True
+            )
+            return [r]
+        return _build_pokemon_detail_rows(
+            mon,
+            db,
+            config,
+            keyword,
+            p,
+            icon_resolver,
+            prefetcher,
+            back_query=parsed.back_query,
+            include_back_row=True,
         )
 
     if parsed.mode == "type":
@@ -488,7 +612,7 @@ def handle_query(
         term = parsed.term
         if cat == "pokemon":
             cats = config.enabled_pokemon_categories() or ("national", "regional", "mega")
-            mons = db.search_pokemon(term, categories=cats, limit=25)
+            mons = db.search_pokemon_with_evolution_line(term, categories=cats, limit=25)
             ab_slugs = list({a.slug for m in mons for a in m.abilities})
             ab_map = db.get_abilities_by_slugs(ab_slugs)
             prefetched = prefetcher([m.id for m in mons], config.sprite_style) if prefetcher else {}
@@ -500,6 +624,7 @@ def handle_query(
                         ab_map,
                         config,
                         keyword,
+                        term,
                         p,
                         lambda pid, st, pf=prefetched: pf.get(pid) or icon_resolver(pid, st),
                         score=100 - idx,
@@ -507,16 +632,16 @@ def handle_query(
                 )
         elif cat == "ability":
             for idx, ab in enumerate(db.search_abilities(term, limit=25)):
-                results.append(_ability_to_result(ab, config, p, score=100 - idx))
+                results.append(_ability_to_result(ab, config, term, p, score=100 - idx))
         elif cat == "nature":
             for idx, nat in enumerate(db.search_natures(term, limit=25)):
-                results.append(_nature_to_result(nat, config, p, score=100 - idx))
+                results.append(_nature_to_result(nat, config, term, p, score=100 - idx))
         elif cat == "move":
             for idx, mv in enumerate(db.search_moves(term, limit=25)):
-                results.append(_move_to_result(mv, db, config, p, score=100 - idx))
+                results.append(_move_to_result(mv, db, config, term, p, score=100 - idx))
         elif cat == "item":
             for idx, it in enumerate(db.search_items(term, limit=25)):
-                results.append(_item_to_result(it, config, p, score=100 - idx))
+                results.append(_item_to_result(it, config, term, p, score=100 - idx))
         return results or [
             Result(
                 title=f"No {cat} results for '{term}'",
@@ -526,11 +651,12 @@ def handle_query(
             )
         ]
 
-    # General search across enabled categories (bounded for fast response)
+    # General search: Pokemon (+ evolution line) ranked cleanly on top;
+    # other categories use prefix matching to avoid substring clutter.
     term = parsed.term
     cats = config.enabled_pokemon_categories()
     if cats:
-        mons = db.search_pokemon(term, categories=cats, limit=12)
+        mons = db.search_pokemon_with_evolution_line(term, categories=cats, limit=12)
         ab_slugs = list({a.slug for m in mons for a in m.abilities})
         ab_map = db.get_abilities_by_slugs(ab_slugs)
         prefetched = prefetcher([m.id for m in mons], config.sprite_style) if prefetcher else {}
@@ -542,26 +668,26 @@ def handle_query(
                     ab_map,
                     config,
                     keyword,
+                    term,
                     p,
                     lambda pid, st, pf=prefetched: pf.get(pid) or icon_resolver(pid, st),
                     score=100 - idx,
                 )
             )
 
-    # Numeric queries only match Pokemon
     if not term.lstrip("#").isdigit():
         if config.show_abilities:
-            for idx, ab in enumerate(db.search_abilities(term, limit=5)):
-                results.append(_ability_to_result(ab, config, p, score=75 - idx))
+            for idx, ab in enumerate(db.search_abilities(term, limit=4, prefix_only=True)):
+                results.append(_ability_to_result(ab, config, term, p, score=75 - idx))
         if config.show_moves:
-            for idx, mv in enumerate(db.search_moves(term, limit=5)):
-                results.append(_move_to_result(mv, db, config, p, score=70 - idx))
+            for idx, mv in enumerate(db.search_moves(term, limit=4, prefix_only=True)):
+                results.append(_move_to_result(mv, db, config, term, p, score=70 - idx))
         if config.show_natures:
-            for idx, nat in enumerate(db.search_natures(term, limit=5)):
-                results.append(_nature_to_result(nat, config, p, score=65 - idx))
+            for idx, nat in enumerate(db.search_natures(term, limit=4, prefix_only=True)):
+                results.append(_nature_to_result(nat, config, term, p, score=65 - idx))
         if config.show_items:
-            for idx, it in enumerate(db.search_items(term, limit=5)):
-                results.append(_item_to_result(it, config, p, score=60 - idx))
+            for idx, it in enumerate(db.search_items(term, limit=4, prefix_only=True)):
+                results.append(_item_to_result(it, config, term, p, score=60 - idx))
 
     if not results:
         return [
@@ -580,34 +706,45 @@ def handle_query(
 
 def handle_context_menu(
     data: Any,
+    db: PokedexDB,
     config: PluginConfig,
     keyword: str = "pk",
     p: Plugin = plugin,
+    icon_resolver: Callable[[int, str], str] = _default_icon_resolver,
+    prefetcher: Callable[[list[int], str], dict[int, str]] | None = None,
 ) -> list[Result]:
+    """Traversable submenu opened via Right Arrow / Shift+Enter (Left Arrow / Esc returns)."""
     api = p.launcher.api
     payload = (
         data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
     )
-    urls: dict[str, str] = payload.get("urls", {}) if isinstance(payload, dict) else {}
+    if not isinstance(payload, dict):
+        return []
+
+    kind = payload.get("kind", "")
+    slug = payload.get("slug", "")
+    orig_query = payload.get("query", "")
+
+    # For Pokemon: Right Arrow opens the full detail submenu directly (no query rewrite!)
+    if kind == "pokemon" and slug:
+        mon = db.get_pokemon_by_slug(slug)
+        if mon:
+            return _build_pokemon_detail_rows(
+                mon,
+                db,
+                config,
+                keyword,
+                p,
+                icon_resolver,
+                prefetcher,
+                back_query=orig_query,
+                include_back_row=False,
+            )
+
+    # For Moves, Abilities, Items, Natures: clean website links submenu
+    urls: dict[str, str] = payload.get("urls", {})
     results: list[Result] = []
     score = 100
-
-    if isinstance(payload, dict) and payload.get("kind") == "pokemon" and payload.get("slug"):
-        detail_r = Result(
-            title="View Full Details & Type Matchups",
-            subtitle=(
-                "Open stats, weaknesses, resistances, abilities, and evolutions in Flow Launcher"
-            ),
-            icon=TYPE_ICON,
-            score=score,
-        )
-        detail_r.add_action(
-            api.change_query(f"{keyword} :{payload['slug']}", requery=True),
-            dont_hide_after_action=True,
-        )
-        results.append(detail_r)
-        score -= 5
-
     ordered_sites = [config.default_website] + [
         s for s in WEBSITE_DISPLAY_NAMES if s != config.default_website
     ]
@@ -618,23 +755,13 @@ def handle_context_menu(
         name = WEBSITE_DISPLAY_NAMES[site]
         r = Result(
             title=f"Open on {name}",
-            subtitle=url,
-            icon=WEBSITE_ICON_FILES.get(site, APP_ICON),
+            subtitle=f"View on {name}",
+            icon=WEBSITE_ICON_FILES.get(site, WEB_ICON),
             score=score,
         )
         r.add_action(api.open_url(url))
         results.append(r)
         score -= 1
-
-    if isinstance(payload, dict) and payload.get("copy_text"):
-        copy_r = Result(
-            title="Copy Summary to Clipboard",
-            subtitle="Copy formatted stats and matchup details",
-            icon=APP_ICON,
-            score=score,
-        )
-        copy_r.add_action(api.copy_to_clipboard(payload["copy_text"]))
-        results.append(copy_r)
 
     return results
 
@@ -651,8 +778,8 @@ def query(query_str: str) -> dict[str, Any]:
             config,
             keyword=keyword,
             p=plugin,
-            icon_resolver=sprites.fetch_one,
-            prefetcher=sprites.prefetch,
+            icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
+            prefetcher=sprites.resolve_nonblocking,
         )
     return send_results(results)
 
@@ -661,5 +788,15 @@ def query(query_str: str) -> dict[str, Any]:
 def context_menu(data: Any) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    results = handle_context_menu(data, config, keyword=keyword, p=plugin)
+    sprites = SpriteCache()
+    with PokedexDB(DATA_DB_PATH) as db:
+        results = handle_context_menu(
+            data,
+            db,
+            config,
+            keyword=keyword,
+            p=plugin,
+            icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
+            prefetcher=sprites.resolve_nonblocking,
+        )
     return send_results(results)

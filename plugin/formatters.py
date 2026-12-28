@@ -1,4 +1,4 @@
-"""Result text formatting, URL builders, and localized labels."""
+"""Result text formatting, title highlighting, URL builders, and localized labels."""
 
 from __future__ import annotations
 
@@ -59,6 +59,17 @@ WEBSITE_ICON_FILES = {
 }
 
 
+def compute_highlight_indices(title: str, query: str) -> list[int] | None:
+    """Return character indices in title matching query for Flow Launcher highlighting."""
+    q = query.strip().lower().lstrip("#")
+    if not q:
+        return None
+    idx = title.lower().find(q)
+    if idx < 0:
+        return None
+    return list(range(idx, idx + len(q)))
+
+
 def _bulbapedia_slug(name: str) -> str:
     return quote(name.strip().replace(" ", "_"), safe="_'()-")
 
@@ -68,7 +79,6 @@ def _serebii_slug(name: str) -> str:
 
 
 def _smogon_pokemon_slug(pokemon: PokemonEntry) -> str:
-    # Smogon uses e.g. charizard, charizard-mega-x, raichu-alola
     return pokemon.slug.lower()
 
 
@@ -90,19 +100,19 @@ def format_pokemon_types(pokemon: PokemonEntry, db: PokedexDB, lang: str) -> str
     t1 = format_type(db.get_type(pokemon.type1), lang)
     if pokemon.type2:
         t2 = format_type(db.get_type(pokemon.type2), lang)
-        return f"{t1} | {t2}"
+        return f"{t1} · {t2}"
     return t1
 
 
 def format_pokemon_stats(pokemon: PokemonEntry, lang: str) -> str:
     labels = STAT_LABELS.get(lang, STAT_LABELS["en"])
     return (
-        f"{labels['hp']} {pokemon.hp} | "
-        f"{labels['atk']} {pokemon.atk} | "
-        f"{labels['def']} {pokemon.dfn} | "
-        f"{labels['spa']} {pokemon.spa} | "
-        f"{labels['spd']} {pokemon.spd} | "
-        f"{labels['spe']} {pokemon.spe} "
+        f"{labels['hp']} {pokemon.hp}  "
+        f"{labels['atk']} {pokemon.atk}  "
+        f"{labels['def']} {pokemon.dfn}  "
+        f"{labels['spa']} {pokemon.spa}  "
+        f"{labels['spd']} {pokemon.spd}  "
+        f"{labels['spe']} {pokemon.spe}  "
         f"(BST {pokemon.bst})"
     )
 
@@ -110,12 +120,24 @@ def format_pokemon_stats(pokemon: PokemonEntry, lang: str) -> str:
 def format_pokemon_title(pokemon: PokemonEntry, db: PokedexDB, lang: str) -> str:
     name = pokemon.localized_name(lang)
     types_str = format_pokemon_types(pokemon, db, lang)
-    return f"#{pokemon.species_id:04d} {name} — {types_str}"
+    return f"#{pokemon.species_id:04d} {name}  —  {types_str}"
+
+
+def format_compact_weaknesses(matchups: DefensiveMatchups, lang: str) -> str:
+    parts: list[str] = []
+    if matchups.quad_weak:
+        names = ", ".join(t.localized_name(lang) for t in matchups.quad_weak)
+        parts.append(f"4× {names}")
+    if matchups.weak:
+        names = ", ".join(t.localized_name(lang) for t in matchups.weak)
+        parts.append(f"2× {names}")
+    return " · ".join(parts) if parts else ("None" if lang == "en" else "Aucune")
 
 
 def format_pokemon_subtitle(
     pokemon: PokemonEntry,
     abilities_map: dict[str, AbilityEntry],
+    matchups: DefensiveMatchups,
     lang: str,
 ) -> str:
     ability_labels: list[str] = []
@@ -125,10 +147,17 @@ def format_pokemon_subtitle(
         if ref.is_hidden:
             label = f"{label} (HA)"
         ability_labels.append(label)
-    stats_str = format_pokemon_stats(pokemon, lang)
+
+    weak_prefix = "Faiblesses" if lang == "fr" else "Weak"
+    weak_str = format_compact_weaknesses(matchups, lang)
+    line1_parts: list[str] = []
     if ability_labels:
-        return f"{stats_str}  •  {', '.join(ability_labels)}"
-    return stats_str
+        line1_parts.append(", ".join(ability_labels))
+    line1_parts.append(f"{weak_prefix}: {weak_str}")
+
+    line1 = "  •  ".join(line1_parts)
+    line2 = format_pokemon_stats(pokemon, lang)
+    return f"{line1}\n{line2}"
 
 
 def format_weaknesses_line(matchups: DefensiveMatchups, lang: str) -> str:
@@ -187,7 +216,7 @@ def format_pokemon_copy_text(
         ]
         lines.append(f"Abilities: {', '.join(ab_names)}")
     evo = pokemon.localized_evolution(lang)
-    if evo:
+    if evo and "→" in evo:
         lines.append(f"Evolution: {evo}")
     return "\n".join(lines)
 
@@ -198,7 +227,7 @@ def format_nature_subtitle(nature: NatureEntry, lang: str) -> str:
         return "Neutre (aucun modificateur)" if lang == "fr" else "Neutral (no stat changes)"
     inc = labels.get(nature.increased_stat, nature.increased_stat)
     dec = labels.get(nature.decreased_stat, nature.decreased_stat)
-    return f"+10% {inc}  |  -10% {dec}"
+    return f"+10% {inc}  ·  -10% {dec}"
 
 
 def format_move_title(move: MoveEntry, db: PokedexDB, lang: str) -> str:
@@ -206,13 +235,17 @@ def format_move_title(move: MoveEntry, db: PokedexDB, lang: str) -> str:
     cls = DAMAGE_CLASS_LABELS.get(lang, DAMAGE_CLASS_LABELS["en"]).get(
         move.damage_class, move.damage_class.title()
     )
+    return f"{move.localized_name(lang)}  —  {t_str} · {cls}"
+
+
+def format_move_subtitle(move: MoveEntry, lang: str) -> str:
     power = str(move.power) if move.power is not None else "—"
     acc = f"{move.accuracy}%" if move.accuracy is not None else "—"
     pp = str(move.pp) if move.pp is not None else "—"
-    prio = f" | Prio {move.priority:+d}" if move.priority else ""
-    return (
-        f"{move.localized_name(lang)} — {t_str} ({cls}) | Pow {power} | Acc {acc} | PP {pp}{prio}"
-    )
+    prio = f" · Prio {move.priority:+d}" if move.priority else ""
+    meta = f"Pow {power} · Acc {acc} · PP {pp}{prio}"
+    effect = move.localized_effect(lang)
+    return f"{meta}\n{effect}" if effect else meta
 
 
 def pokemon_urls(pokemon: PokemonEntry, db: PokedexDB) -> dict[str, str]:
@@ -220,7 +253,9 @@ def pokemon_urls(pokemon: PokemonEntry, db: PokedexDB) -> dict[str, str]:
     base_en = base_pokemon.name_en
     base_fr = base_pokemon.name_fr
     return {
-        "bulbapedia": f"https://bulbapedia.bulbagarden.net/wiki/{_bulbapedia_slug(base_en)}_(Pok%C3%A9mon)",
+        "bulbapedia": (
+            f"https://bulbapedia.bulbagarden.net/wiki/{_bulbapedia_slug(base_en)}_(Pok%C3%A9mon)"
+        ),
         "serebii": f"https://www.serebii.net/pokedex-sv/{_serebii_slug(base_en)}/",
         "smogon": f"https://www.smogon.com/dex/sv/pokemon/{_smogon_pokemon_slug(pokemon)}/",
         "pokebip": f"https://www.pokebip.com/pokedex/pokemon/{quote(base_fr.lower())}",
@@ -230,7 +265,9 @@ def pokemon_urls(pokemon: PokemonEntry, db: PokedexDB) -> dict[str, str]:
 
 def ability_urls(ability: AbilityEntry) -> dict[str, str]:
     return {
-        "bulbapedia": f"https://bulbapedia.bulbagarden.net/wiki/{_bulbapedia_slug(ability.name_en)}_(Ability)",
+        "bulbapedia": (
+            f"https://bulbapedia.bulbagarden.net/wiki/{_bulbapedia_slug(ability.name_en)}_(Ability)"
+        ),
         "serebii": f"https://www.serebii.net/abilitydex/{_serebii_slug(ability.name_en)}.shtml",
         "smogon": f"https://www.smogon.com/dex/sv/abilities/{_smogon_slug(ability.slug)}/",
         "pokebip": f"https://www.pokebip.com/pokedex/talents/{quote(ability.name_fr.lower())}",
@@ -249,7 +286,9 @@ def nature_urls() -> dict[str, str]:
 
 def move_urls(move: MoveEntry) -> dict[str, str]:
     return {
-        "bulbapedia": f"https://bulbapedia.bulbagarden.net/wiki/{_bulbapedia_slug(move.name_en)}_(move)",
+        "bulbapedia": (
+            f"https://bulbapedia.bulbagarden.net/wiki/{_bulbapedia_slug(move.name_en)}_(move)"
+        ),
         "serebii": f"https://www.serebii.net/attackdex-sv/{_serebii_slug(move.name_en)}.shtml",
         "smogon": f"https://www.smogon.com/dex/sv/moves/{_smogon_slug(move.slug)}/",
         "pokebip": f"https://www.pokebip.com/pokedex/attaques/{quote(move.name_fr.lower())}",
