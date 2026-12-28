@@ -39,9 +39,9 @@ def detect_flow_language(plugin_root: Path = PLUGIN_ROOT) -> str:
 
 @dataclass(frozen=True)
 class PluginConfig:
-    default_action: str = "detail_view"
+    default_action: str = "open_website"
     default_website: str = "bulbapedia"
-    sprite_style: str = "official-artwork"
+    sprite_style: str = "default"
     language: str = "en"
     show_pokemons_nationals: bool = True
     show_pokemons_regionals: bool = True
@@ -59,17 +59,17 @@ class PluginConfig:
     ) -> PluginConfig:
         raw = settings or {}
 
-        default_action = raw.get("default_action", "detail_view")
+        default_action = raw.get("default_action", "open_website")
         if default_action not in VALID_ACTIONS:
-            default_action = "detail_view"
+            default_action = "open_website"
 
         default_website = raw.get("default_website", "bulbapedia")
         if default_website not in VALID_WEBSITES:
             default_website = "bulbapedia"
 
-        sprite_style = raw.get("sprite_style", "official-artwork")
+        sprite_style = raw.get("sprite_style", "default")
         if sprite_style not in VALID_SPRITE_STYLES:
-            sprite_style = "official-artwork"
+            sprite_style = "default"
 
         raw_lang = str(raw.get("language", "auto")).lower()
         if raw_lang in VALID_LANGUAGES:

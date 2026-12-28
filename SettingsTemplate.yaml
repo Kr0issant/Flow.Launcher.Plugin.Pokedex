@@ -4,11 +4,11 @@ body:
     attributes:
       name: default_action
       label: "Default Enter Action:"
-      defaultValue: detail_view
+      defaultValue: open_website
       options:
-        - detail_view
         - open_website
-      description: "Open an in-launcher detail view (stats, type matchups, abilities, links) or open the default website directly"
+        - detail_view
+      description: "Press Enter to open the default website directly (Right Arrow / Shift+Enter always opens the detail submenu) or open the detail view"
   - type: dropdown
     attributes:
       name: default_website
@@ -25,15 +25,15 @@ body:
     attributes:
       name: sprite_style
       label: "Sprite Style:"
-      defaultValue: official-artwork
+      defaultValue: default
       options:
-        - official-artwork
         - default
+        - official-artwork
         - home
         - shiny
         - official-artwork-shiny
         - showdown
-      description: "Pokemon sprite style fetched and cached locally on demand"
+      description: "Pokemon sprite style fetched in the background and cached locally"
   - type: dropdown
     attributes:
       name: language
