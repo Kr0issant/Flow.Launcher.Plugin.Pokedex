@@ -117,10 +117,15 @@ def _build_pokemon_detail_rows(
     """Build concise, high-signal detail rows for both context-menu and :slug views."""
     api = p.launcher.api
     lang = config.language
-    forms = [f for f in db.get_pokemon_forms(pokemon.species_id) if f.slug != pokemon.slug]
-    prefetched = (
-        prefetcher([pokemon.id, *[f.id for f in forms]], config.sprite_style) if prefetcher else {}
-    )
+    forms: list[PokemonEntry] = []
+    prefetched: dict[int, str] = {}
+    if not is_context_menu:
+        forms = [f for f in db.get_pokemon_forms(pokemon.species_id) if f.slug != pokemon.slug]
+        prefetched = (
+            prefetcher([pokemon.id, *[f.id for f in forms]], config.sprite_style)
+            if prefetcher
+            else {}
+        )
     abilities_map = db.get_abilities_by_slugs([a.slug for a in pokemon.abilities])
     matchups = db.get_defensive_matchups(pokemon.type1, pokemon.type2)
     urls = pokemon_urls(pokemon, db)
@@ -813,7 +818,6 @@ def query(query_str: str) -> dict[str, Any]:
 def context_menu(data: Any) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    sprites = SpriteCache(timeout=0.6, total_budget=0.35)
     with PokedexDB(DATA_DB_PATH) as db:
         results = handle_context_menu(
             data,
@@ -821,7 +825,5 @@ def context_menu(data: Any) -> dict[str, Any]:
             config,
             keyword=keyword,
             p=plugin,
-            icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
-            prefetcher=sprites.resolve_smart,
         )
     return send_results(results)
