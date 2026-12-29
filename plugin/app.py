@@ -792,7 +792,10 @@ def handle_context_menu(
 def query(query_str: str) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    sprites = SpriteCache(timeout=1.2)
+    sprites = SpriteCache(timeout=0.6, total_budget=0.35)
+    stripped = query_str.strip()
+    # Skip synchronous network fetches on 1-2 char partial keystrokes so typing never stutters.
+    allow_sync = len(stripped) >= 3 or stripped.lstrip("#").isdigit() or stripped.startswith(":")
     with PokedexDB(DATA_DB_PATH) as db:
         results = handle_query(
             query_str,
@@ -801,7 +804,7 @@ def query(query_str: str) -> dict[str, Any]:
             keyword=keyword,
             p=plugin,
             icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
-            prefetcher=sprites.resolve_smart,
+            prefetcher=lambda ids, st: sprites.resolve_smart(ids, st, allow_sync=allow_sync),
         )
     return send_results(results)
 
@@ -810,7 +813,7 @@ def query(query_str: str) -> dict[str, Any]:
 def context_menu(data: Any) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    sprites = SpriteCache(timeout=1.2)
+    sprites = SpriteCache(timeout=0.6, total_budget=0.35)
     with PokedexDB(DATA_DB_PATH) as db:
         results = handle_context_menu(
             data,

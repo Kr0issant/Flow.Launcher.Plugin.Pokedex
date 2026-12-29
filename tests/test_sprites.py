@@ -1,8 +1,9 @@
 """Tests for lazy sprite caching and fallback chain behavior."""
 
+import time
 from pathlib import Path
 
-from plugin.sprites import FALLBACK_ICON, SpriteCache, build_style_fallback_chain
+from plugin.sprites import FALLBACK_ICON, DownloadResult, SpriteCache, build_style_fallback_chain
 
 
 def test_fallback_chain_order_and_deduplication():
@@ -73,6 +74,47 @@ def test_nonblocking_resolve_returns_immediately_and_launches_bg(tmp_path: Path)
     result = cache.resolve_nonblocking([4, 5, 6], "default")
     assert result == {4: FALLBACK_ICON, 5: FALLBACK_ICON, 6: FALLBACK_ICON}
     assert launched == [([4, 5, 6], "default")]
+
+
+def test_offline_circuit_breaker_and_wall_clock_deadline(tmp_path: Path):
+    calls: list[str] = []
+
+    def offline_downloader(url: str, _timeout: float) -> DownloadResult:
+        calls.append(url)
+        return DownloadResult(network_error=True)
+
+    cache = SpriteCache(
+        cache_dir=tmp_path / "neterr",
+        downloader=offline_downloader,
+        background_launcher=lambda _ids, _st: None,
+        offline_backoff=60.0,
+    )
+    # First call hits network error and trips circuit breaker (no fallback retry on network error!)
+    assert cache.fetch_one(25, "default") == FALLBACK_ICON
+    assert len(calls) == 1
+    assert cache.is_offline_backoff_active()
+
+    # Subsequent resolve_smart skips network completely (0ms)
+    res = cache.resolve_smart([1, 2, 3], "default")
+    assert res == {1: FALLBACK_ICON, 2: FALLBACK_ICON, 3: FALLBACK_ICON}
+    assert len(calls) == 1
+
+    # Strict wall-clock deadline returns quickly even if a download thread hangs
+    def slow_downloader(_url: str, _timeout: float) -> DownloadResult:
+        time.sleep(2.0)
+        return DownloadResult(data=b"late")
+
+    slow_cache = SpriteCache(
+        cache_dir=tmp_path / "slow",
+        total_budget=0.1,
+        downloader=slow_downloader,
+        background_launcher=lambda _ids, _st: None,
+    )
+    start = time.monotonic()
+    slow_res = slow_cache.resolve_smart([7], "default")
+    elapsed = time.monotonic() - start
+    assert slow_res == {7: FALLBACK_ICON}
+    assert elapsed < 0.4
 
 
 def test_prefetch_respects_max_downloads(tmp_path: Path):

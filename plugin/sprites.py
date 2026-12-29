@@ -1,14 +1,17 @@
-"""Non-blocking lazy-cached Pokemon sprite resolver backed by PokeAPI/sprites on jsDelivr."""
+"""Fast, offline-safe lazy-cached Pokemon sprite resolver backed by PokeAPI/sprites."""
 
 from __future__ import annotations
 
 import os
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 from plugin.config import PLUGIN_ROOT
@@ -16,6 +19,7 @@ from plugin.config import PLUGIN_ROOT
 SPRITE_CDN_BASE = "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon"
 FALLBACK_ICON = "Images/app.png"
 DEFAULT_CACHE_DIR = PLUGIN_ROOT / "cache" / "sprites"
+OFFLINE_BACKOFF_SECONDS = 30.0
 
 # (url_template, file_extension)
 SPRITE_STYLE_TEMPLATES: dict[str, tuple[str, str]] = {
@@ -31,8 +35,15 @@ SPRITE_STYLE_TEMPLATES: dict[str, tuple[str, str]] = {
 }
 
 
+@dataclass(frozen=True)
+class DownloadResult:
+    data: bytes | None = None
+    not_found: bool = False
+    network_error: bool = False
+
+
 def build_style_fallback_chain(style: str) -> list[str]:
-    """Return ordered list of sprite styles to attempt before falling back to local icon."""
+    """Return ordered list of sprite styles to attempt on HTTP 404."""
     chain: list[str] = []
     for candidate in (style, "default", "official-artwork"):
         if candidate in SPRITE_STYLE_TEMPLATES and candidate not in chain:
@@ -45,16 +56,20 @@ def sprite_url(pokemon_id: int, style: str) -> str:
     return template.format(id=pokemon_id)
 
 
-def _default_downloader(url: str, timeout: float) -> bytes | None:
+def _default_downloader(url: str, timeout: float) -> DownloadResult:
     req = urllib.request.Request(url, headers={"User-Agent": "Flow.Launcher.Plugin.Pokedex/3.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:
                 data = resp.read()
-                return data if data else None
+                return DownloadResult(data=data) if data else DownloadResult(not_found=True)
+            return DownloadResult(not_found=(resp.status == 404))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return DownloadResult(not_found=True)
+        return DownloadResult(network_error=True)
     except (urllib.error.URLError, TimeoutError, OSError):
-        return None
-    return None
+        return DownloadResult(network_error=True)
 
 
 def _spawn_background_prefetch(pokemon_ids: list[int], style: str) -> None:
@@ -85,21 +100,60 @@ def _spawn_background_prefetch(pokemon_ids: list[int], style: str) -> None:
 
 
 class SpriteCache:
-    """Disk-backed lazy sprite cache with fallback chain and non-blocking background prefetch."""
+    """Disk-backed lazy sprite cache with wall-clock deadline and offline circuit breaker."""
 
     def __init__(
         self,
         cache_dir: Path = DEFAULT_CACHE_DIR,
         fallback_icon: str = FALLBACK_ICON,
-        timeout: float = 2.0,
-        downloader: Callable[[str, float], bytes | None] = _default_downloader,
+        timeout: float = 0.6,
+        total_budget: float = 0.35,
+        offline_backoff: float = OFFLINE_BACKOFF_SECONDS,
+        downloader: Callable[[str, float], DownloadResult | bytes | None] = _default_downloader,
         background_launcher: Callable[[list[int], str], None] = _spawn_background_prefetch,
     ) -> None:
         self.cache_dir = cache_dir
         self.fallback_icon = fallback_icon
         self.timeout = timeout
+        self.total_budget = total_budget
+        self.offline_backoff = offline_backoff
         self._downloader = downloader
         self._background_launcher = background_launcher
+
+    def _offline_marker(self) -> Path:
+        return self.cache_dir / ".offline_until"
+
+    def is_offline_backoff_active(self) -> bool:
+        marker = self._offline_marker()
+        if not marker.is_file():
+            return False
+        try:
+            until = float(marker.read_text(encoding="utf-8").strip())
+            if time.time() < until:
+                return True
+            marker.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            pass
+        return False
+
+    def mark_offline(self) -> None:
+        if self.offline_backoff <= 0:
+            return
+        try:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            self._offline_marker().write_text(
+                str(time.time() + self.offline_backoff), encoding="utf-8"
+            )
+        except OSError:
+            pass
+
+    def _call_downloader(self, url: str) -> DownloadResult:
+        raw = self._downloader(url, self.timeout)
+        if isinstance(raw, DownloadResult):
+            return raw
+        if isinstance(raw, bytes) and raw:
+            return DownloadResult(data=raw)
+        return DownloadResult(not_found=True)
 
     def cache_path(self, pokemon_id: int, style: str) -> Path:
         _, ext = SPRITE_STYLE_TEMPLATES[style]
@@ -114,21 +168,24 @@ class SpriteCache:
         return None
 
     def fetch_one(self, pokemon_id: int, style: str) -> str:
-        """Return cached sprite path, downloading through the fallback chain if missing."""
+        """Return cached sprite path, downloading through fallback styles only on HTTP 404."""
         cached = self.get_cached(pokemon_id, style)
         if cached:
             return cached
 
         for candidate in build_style_fallback_chain(style):
             url = sprite_url(pokemon_id, candidate)
-            data = self._downloader(url, self.timeout)
-            if not data:
+            outcome = self._call_downloader(url)
+            if outcome.network_error:
+                self.mark_offline()
+                return self.fallback_icon
+            if not outcome.data:
                 continue
             target = self.cache_path(pokemon_id, candidate)
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 tmp = target.with_suffix(f"{target.suffix}.{os.getpid()}.tmp")
-                tmp.write_bytes(data)
+                tmp.write_bytes(outcome.data)
                 os.replace(tmp, target)
                 return str(target)
             except OSError:
@@ -174,36 +231,53 @@ class SpriteCache:
         style: str,
         sync_limit: int = 6,
         bg_limit: int = 12,
+        allow_sync: bool = True,
     ) -> dict[int, str]:
-        """Fetch top missing sprites in parallel so visible results render immediately,
-        and warm any remaining missing sprites in a detached background process."""
+        """Return cached sprites in 0ms; fetch top missing sprites within a strict wall-clock
+        budget using daemon threads so Flow Launcher never stalls (even when offline)."""
         unique_ids = list(dict.fromkeys(pokemon_ids))
         resolved: dict[int, str] = {}
         sync_missing: list[int] = []
         bg_missing: list[int] = []
 
+        offline = self.is_offline_backoff_active()
+
         for pid in unique_ids:
             cached = self.get_cached(pid, style)
             if cached:
                 resolved[pid] = cached
-            elif len(sync_missing) < sync_limit:
+            elif not offline and allow_sync and len(sync_missing) < sync_limit:
                 sync_missing.append(pid)
             else:
                 resolved[pid] = self.fallback_icon
-                if len(bg_missing) < bg_limit:
+                if not offline and len(bg_missing) < bg_limit:
                     bg_missing.append(pid)
 
         if sync_missing:
-            workers = min(len(sync_missing), 6)
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = {pool.submit(self.fetch_one, pid, style): pid for pid in sync_missing}
-                for fut, pid in futures.items():
-                    try:
-                        resolved[pid] = fut.result()
-                    except Exception:
-                        resolved[pid] = self.fallback_icon
+            # Daemon threads ensure main.py exits immediately at the deadline even if OS DNS hangs.
+            results_map: dict[int, str] = {}
+            threads: list[tuple[int, threading.Thread]] = []
 
-        if bg_missing:
+            def worker(pid: int) -> None:
+                results_map[pid] = self.fetch_one(pid, style)
+
+            for pid in sync_missing:
+                t = threading.Thread(target=worker, args=(pid,), daemon=True)
+                t.start()
+                threads.append((pid, t))
+
+            deadline = time.monotonic() + self.total_budget
+            for pid, t in threads:
+                remaining = max(0.0, deadline - time.monotonic())
+                t.join(timeout=remaining)
+                if pid in results_map:
+                    resolved[pid] = results_map[pid]
+                else:
+                    resolved[pid] = self.fallback_icon
+                    if len(bg_missing) < bg_limit:
+                        bg_missing.append(pid)
+
+        if bg_missing and not self.is_offline_backoff_active():
             self._background_launcher(bg_missing, style)
 
         return resolved
@@ -215,37 +289,26 @@ class SpriteCache:
         max_background: int = 10,
     ) -> dict[int, str]:
         """Return cached sprites immediately (0ms) and warm missing ones in the background."""
-        unique_ids = list(dict.fromkeys(pokemon_ids))
-        resolved: dict[int, str] = {}
-        missing: list[int] = []
-
-        for pid in unique_ids:
-            cached = self.get_cached(pid, style)
-            if cached:
-                resolved[pid] = cached
-            else:
-                resolved[pid] = self.fallback_icon
-                if len(missing) < max_background:
-                    missing.append(pid)
-
-        if missing:
-            self._background_launcher(missing, style)
-
-        return resolved
+        return self.resolve_smart(
+            pokemon_ids,
+            style,
+            sync_limit=0,
+            bg_limit=max_background,
+            allow_sync=False,
+        )
 
 
 def _cli_prefetch() -> None:
-    """Detached background worker entrypoint: python plugin/sprites.py <style> <id1> <id2> ..."""
+    """Detached background worker entrypoint: python -m plugin.sprites <style> <id1> <id2> ..."""
     if len(sys.argv) < 3:
         return
     style = sys.argv[1]
     ids = [int(arg) for arg in sys.argv[2:] if arg.isdigit()]
     if ids:
-        SpriteCache().prefetch(ids, style, max_downloads=len(ids))
+        SpriteCache(timeout=2.0).prefetch(ids, style, max_downloads=len(ids))
 
 
 if __name__ == "__main__":
-    # Ensure plugin root is on sys.path when invoked directly as a script
     root_str = str(Path(__file__).resolve().parent.parent)
     if root_str not in sys.path:
         sys.path.insert(0, root_str)
