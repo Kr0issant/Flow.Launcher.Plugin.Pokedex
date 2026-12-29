@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Kr0issant/Flow.Launcher.Plugin.Pokedex/actions/workflows/ci.yml/badge.svg)](https://github.com/Kr0issant/Flow.Launcher.Plugin.Pokedex/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/Kr0issant/Flow.Launcher.Plugin.Pokedex)](https://github.com/Kr0issant/Flow.Launcher.Plugin.Pokedex/releases)
+[![GitHub downloads](https://img.shields.io/github/downloads/Kr0issant/Flow.Launcher.Plugin.Pokedex/total)](https://github.com/Kr0issant/Flow.Launcher.Plugin.Pokedex/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A fast, offline-first **Pokédex** plugin for [Flow Launcher](https://www.flowlauncher.com/) built on [`pyFlowLauncher`](https://github.com/Garulf/pyFlowLauncher) and a lightweight local SQLite database.
