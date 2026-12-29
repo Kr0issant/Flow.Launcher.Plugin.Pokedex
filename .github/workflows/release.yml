@@ -38,7 +38,7 @@ jobs:
       - name: Run unit tests
         run: |
           pip install pytest
-          pytest -v
+          PYTHONPATH=.:lib pytest -v
 
       - name: Fetch lightweight default sprites for release bundle
         run: python scripts/fetch_sprites.py
