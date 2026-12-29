@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from pyflowlauncher import Plugin, Result, send_results
@@ -78,6 +79,22 @@ def _get_action_keyword(p: Plugin) -> str:
 
 def _default_icon_resolver(_pokemon_id: int, _style: str) -> str:
     return APP_ICON
+
+
+def _resolve_preview_path(icon: str) -> str:
+    p = Path(icon)
+    if p.is_absolute():
+        return str(p)
+    candidate = PLUGIN_ROOT / p
+    return str(candidate) if candidate.is_file() else icon
+
+
+def _make_preview(icon: str, description: str | None = None) -> dict[str, Any]:
+    return {
+        "PreviewImagePath": _resolve_preview_path(icon),
+        "Description": description,
+        "IsMedia": False,
+    }
 
 
 def _build_help_results(keyword: str, p: Plugin) -> list[Result]:
@@ -471,12 +488,14 @@ def _pokemon_to_result(
     poke_icon = icon_resolver(pokemon.id, config.sprite_style)
     matchups = db.get_defensive_matchups(pokemon.type1, pokemon.type2)
     title = format_pokemon_title(pokemon, db, lang)
+    preview_desc = format_pokemon_copy_text(pokemon, db, abilities_map, matchups, lang)
 
     r = Result(
         title=title,
         subtitle=format_pokemon_subtitle(pokemon, abilities_map, matchups, lang),
         icon=poke_icon,
         score=score,
+        preview=_make_preview(poke_icon, preview_desc),
         auto_complete_text=f"{keyword} {pokemon.localized_name(lang)}",
         context_data=[
             {
@@ -510,6 +529,7 @@ def _ability_to_result(
         subtitle=ability.localized_effect(lang) or "No description available",
         icon=ABILITY_ICON,
         score=score,
+        preview=_make_preview(ABILITY_ICON, ability.localized_effect(lang)),
         title_highlight_data=compute_highlight_indices(title, raw_term),
         copy_text=f"{ability.localized_name(lang)}: {ability.localized_effect(lang)}",
         context_data=[{"kind": "ability", "slug": ability.slug, "urls": urls, "query": raw_term}],
@@ -533,6 +553,7 @@ def _nature_to_result(
         subtitle=sub,
         icon=NATURE_ICON,
         score=score,
+        preview=_make_preview(NATURE_ICON, sub),
         title_highlight_data=compute_highlight_indices(title, raw_term),
         copy_text=f"{nature.localized_name(lang)}: {sub}",
         context_data=[{"kind": "nature", "slug": nature.slug, "urls": urls, "query": raw_term}],
@@ -556,6 +577,7 @@ def _move_to_result(
         subtitle=sub,
         icon=MOVE_ICON,
         score=score,
+        preview=_make_preview(MOVE_ICON, sub),
         copy_text=f"{title}\n{sub}",
         context_data=[{"kind": "move", "slug": move.slug, "urls": urls, "query": raw_term}],
     )
@@ -577,6 +599,7 @@ def _item_to_result(
         subtitle=item.localized_effect(lang) or item.category.replace("-", " ").title(),
         icon=ITEM_ICON,
         score=score,
+        preview=_make_preview(ITEM_ICON, item.localized_effect(lang)),
         title_highlight_data=compute_highlight_indices(title, raw_term),
         copy_text=f"{item.localized_name(lang)}: {item.localized_effect(lang)}",
         context_data=[{"kind": "item", "slug": item.slug, "urls": urls, "query": raw_term}],

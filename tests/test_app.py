@@ -50,6 +50,9 @@ def test_pokemon_search_includes_evolution_line(db: PokedexDB):
     assert any("Charmeleon" in t for t in titles)
     assert any("Mega Charizard X" in t for t in titles)
     assert "\n" in (results[0].subtitle or "")
+    assert results[0].preview is not None
+    assert results[0].preview["PreviewImagePath"]
+    assert "Weaknesses:" in (results[0].preview["Description"] or "")
 
 
 def test_context_menu_opens_traversable_detail_submenu(db: PokedexDB):
