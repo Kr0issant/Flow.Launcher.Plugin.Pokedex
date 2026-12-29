@@ -56,6 +56,14 @@ WEB_ICON = "Images/web.png"
 BACK_ICON = "Images/back.png"
 
 plugin = Plugin()
+_shared_db: PokedexDB | None = None
+
+
+def _get_db() -> PokedexDB:
+    global _shared_db
+    if _shared_db is None:
+        _shared_db = PokedexDB(DATA_DB_PATH)
+    return _shared_db
 
 
 def _get_action_keyword(p: Plugin) -> str:
@@ -801,16 +809,15 @@ def query(query_str: str) -> dict[str, Any]:
     stripped = query_str.strip()
     # Skip synchronous network fetches on 1-2 char partial keystrokes so typing never stutters.
     allow_sync = len(stripped) >= 3 or stripped.lstrip("#").isdigit() or stripped.startswith(":")
-    with PokedexDB(DATA_DB_PATH) as db:
-        results = handle_query(
-            query_str,
-            db,
-            config,
-            keyword=keyword,
-            p=plugin,
-            icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
-            prefetcher=lambda ids, st: sprites.resolve_smart(ids, st, allow_sync=allow_sync),
-        )
+    results = handle_query(
+        query_str,
+        _get_db(),
+        config,
+        keyword=keyword,
+        p=plugin,
+        icon_resolver=lambda pid, st: sprites.get_cached(pid, st) or APP_ICON,
+        prefetcher=lambda ids, st: sprites.resolve_smart(ids, st, allow_sync=allow_sync),
+    )
     return send_results(results)
 
 
@@ -818,12 +825,11 @@ def query(query_str: str) -> dict[str, Any]:
 def context_menu(data: Any) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    with PokedexDB(DATA_DB_PATH) as db:
-        results = handle_context_menu(
-            data,
-            db,
-            config,
-            keyword=keyword,
-            p=plugin,
-        )
+    results = handle_context_menu(
+        data,
+        _get_db(),
+        config,
+        keyword=keyword,
+        p=plugin,
+    )
     return send_results(results)

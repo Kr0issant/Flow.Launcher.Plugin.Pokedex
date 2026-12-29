@@ -181,7 +181,7 @@ class PokedexDB:
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
-        self._conn = sqlite3.connect(uri, uri=True)
+        self._conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._types_by_slug: dict[str, TypeInfo] | None = None
         self._types_by_id: dict[int, TypeInfo] | None = None

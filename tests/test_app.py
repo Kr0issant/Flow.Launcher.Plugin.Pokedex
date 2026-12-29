@@ -106,17 +106,27 @@ def test_type_matchup_query_results(db: PokedexDB):
     assert any("Offensive Coverage" in r.title for r in single)
 
 
-def test_main_py_json_rpc_invocation():
+def test_main_py_json_rpc_v2_handshake():
     repo_root = Path(__file__).resolve().parent.parent
-    payload = json.dumps({"method": "query", "parameters": ["type fire/flying"]})
+    req_query = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "query",
+            "params": [{"search": "type fire/flying"}, {}],
+        }
+    )
+    req_close = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "close", "params": []})
+    wire = f"{req_query}\n{req_close}\n"
     proc = subprocess.run(
-        [sys.executable, str(repo_root / "main.py"), payload],
+        [sys.executable, str(repo_root / "main.py")],
+        input=wire,
         capture_output=True,
         text=True,
         check=True,
         cwd=repo_root,
     )
-    output = json.loads(proc.stdout)
-    assert "Result" in output
-    assert len(output["Result"]) == 2
-    assert "4×:" in output["Result"][0]["SubTitle"]
+    lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
+    query_resp = next(item for item in lines if item.get("id") == 1)
+    assert len(query_resp["result"]["result"]) == 2
+    assert "4×:" in query_resp["result"]["result"][0]["SubTitle"]
