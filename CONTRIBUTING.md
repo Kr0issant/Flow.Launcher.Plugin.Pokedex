@@ -17,10 +17,11 @@ pip install pytest ruff pyyaml
 
 ### Testing Inside Flow Launcher Locally
 
-Flow Launcher expects bundled dependencies inside a local `lib/` directory:
+Flow Launcher expects bundled dependencies inside a local `lib/` directory and lightweight default sprites in `data/sprites/`:
 
 ```bash
 pip install -r requirements.txt -t ./lib
+python scripts/fetch_sprites.py
 ```
 
 You can then symlink or copy the repository into `%APPDATA%\FlowLauncher\Plugins\Pokedex\` and restart Flow Launcher.

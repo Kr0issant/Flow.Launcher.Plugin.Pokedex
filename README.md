@@ -15,7 +15,7 @@ A fast, offline-first **Pokédex** plugin for [Flow Launcher](https://www.flowla
 - **Type Matchup Calculator:** Look up defensive and offensive type matchups directly with `pk type fire`, `pk type fire/flying`, `pk weak dragon ice`, or `pk water/ground`.
 - **Moves, Abilities, Items & Natures:** Search across all categories at once, or filter with prefixes (`move:`, `ability:`, `item:`, `nature:`, `dex:`).
 - **Quick Reference Links:** Press **Enter** to open the default website directly (Bulbapedia, Serebii, Smogon, Pokébip, or Coup Critique), or open any site from the **Open in Website…** submenu.
-- **Non-Blocking Lazy-Cached Sprites:** Fetches Pokémon sprites in the background from [`PokeAPI/sprites`](https://github.com/PokeAPI/sprites) (via jsDelivr CDN) and caches them locally in `cache/sprites/`, with configurable sprite styles (`default`, `official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) and automatic fallback to a local Pokéball icon when offline.
+- **Instant Bundled Sprites + Optional Styles:** Ships with lightweight 96×96 default sprites for all 1,175 Pokémon, Regional forms, and Megas (~2 MB total, works 100% offline with zero latency). Optional styles (`official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) can be selected in settings and are lazy-cached on demand from [`PokeAPI/sprites`](https://github.com/PokeAPI/sprites).
 - **English & French Support:** Automatically follows Flow Launcher's language setting (`auto`) or can be overridden in plugin settings.
 
 ## Installation

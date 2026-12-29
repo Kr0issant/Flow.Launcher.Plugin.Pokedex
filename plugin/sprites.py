@@ -18,6 +18,7 @@ from plugin.config import PLUGIN_ROOT
 
 SPRITE_CDN_BASE = "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon"
 FALLBACK_ICON = "Images/app.png"
+BUNDLED_SPRITES_DIR = PLUGIN_ROOT / "data" / "sprites"
 DEFAULT_CACHE_DIR = PLUGIN_ROOT / "cache" / "sprites"
 OFFLINE_BACKOFF_SECONDS = 30.0
 
@@ -105,20 +106,33 @@ class SpriteCache:
     def __init__(
         self,
         cache_dir: Path = DEFAULT_CACHE_DIR,
+        bundled_dir: Path = BUNDLED_SPRITES_DIR,
         fallback_icon: str = FALLBACK_ICON,
-        timeout: float = 0.6,
-        total_budget: float = 0.35,
+        timeout: float = 0.8,
+        total_budget: float = 0.65,
         offline_backoff: float = OFFLINE_BACKOFF_SECONDS,
         downloader: Callable[[str, float], DownloadResult | bytes | None] = _default_downloader,
         background_launcher: Callable[[list[int], str], None] = _spawn_background_prefetch,
     ) -> None:
         self.cache_dir = cache_dir
+        self.bundled_dir = bundled_dir
         self.fallback_icon = fallback_icon
         self.timeout = timeout
         self.total_budget = total_budget
         self.offline_backoff = offline_backoff
         self._downloader = downloader
         self._background_launcher = background_launcher
+
+    def get_bundled(self, pokemon_id: int) -> str | None:
+        """Return pre-bundled default sprite path if present locally (0ms, offline-safe)."""
+        path = self.bundled_dir / f"{pokemon_id}.png"
+        if path.is_file() and path.stat().st_size > 0:
+            return str(path)
+        return None
+
+    def best_local_fallback(self, pokemon_id: int) -> str:
+        """Prefer the Pokemon's own bundled sprite before falling back to the Pokeball icon."""
+        return self.get_bundled(pokemon_id) or self.fallback_icon
 
     def _offline_marker(self) -> Path:
         return self.cache_dir / ".offline_until"
@@ -160,7 +174,11 @@ class SpriteCache:
         return self.cache_dir / style / f"{pokemon_id}.{ext}"
 
     def get_cached(self, pokemon_id: int, style: str) -> str | None:
-        """Return existing cached sprite path for the requested style without network I/O."""
+        """Return existing local sprite path for the requested style without network I/O."""
+        if style == "default":
+            bundled = self.get_bundled(pokemon_id)
+            if bundled:
+                return bundled
         if style in SPRITE_STYLE_TEMPLATES:
             path = self.cache_path(pokemon_id, style)
             if path.is_file() and path.stat().st_size > 0:
@@ -174,11 +192,15 @@ class SpriteCache:
             return cached
 
         for candidate in build_style_fallback_chain(style):
+            if candidate == "default":
+                bundled = self.get_bundled(pokemon_id)
+                if bundled:
+                    return bundled
             url = sprite_url(pokemon_id, candidate)
             outcome = self._call_downloader(url)
             if outcome.network_error:
                 self.mark_offline()
-                return self.fallback_icon
+                return self.best_local_fallback(pokemon_id)
             if not outcome.data:
                 continue
             target = self.cache_path(pokemon_id, candidate)
@@ -189,9 +211,9 @@ class SpriteCache:
                 os.replace(tmp, target)
                 return str(target)
             except OSError:
-                return self.fallback_icon
+                return self.best_local_fallback(pokemon_id)
 
-        return self.fallback_icon
+        return self.best_local_fallback(pokemon_id)
 
     def prefetch(
         self,
@@ -249,7 +271,7 @@ class SpriteCache:
             elif not offline and allow_sync and len(sync_missing) < sync_limit:
                 sync_missing.append(pid)
             else:
-                resolved[pid] = self.fallback_icon
+                resolved[pid] = self.best_local_fallback(pid)
                 if not offline and len(bg_missing) < bg_limit:
                     bg_missing.append(pid)
 
@@ -273,7 +295,7 @@ class SpriteCache:
                 if pid in results_map:
                     resolved[pid] = results_map[pid]
                 else:
-                    resolved[pid] = self.fallback_icon
+                    resolved[pid] = self.best_local_fallback(pid)
                     if len(bg_missing) < bg_limit:
                         bg_missing.append(pid)
 

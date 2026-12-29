@@ -40,6 +40,9 @@ jobs:
           pip install pytest
           pytest -v
 
+      - name: Fetch lightweight default sprites for release bundle
+        run: python scripts/fetch_sprites.py
+
       - name: Build plugin zip
         run: |
           zip -r Flow.Launcher.Plugin.Pokedex.zip \

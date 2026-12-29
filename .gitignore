@@ -16,8 +16,9 @@ env/
 # Bundled runtime dependencies (built in CI or locally for testing)
 lib/
 
-# Runtime sprite cache & build script download cache
+# Runtime sprite cache, bundled default sprites (fetched in release CI), & build script cache
 cache/
+data/sprites/
 scripts/_cache/
 
 # Release artifacts

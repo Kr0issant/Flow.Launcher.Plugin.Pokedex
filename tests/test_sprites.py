@@ -13,6 +13,31 @@ def test_fallback_chain_order_and_deduplication():
     assert build_style_fallback_chain("unknown-style") == ["default", "official-artwork"]
 
 
+def test_bundled_default_sprite_used_offline_with_zero_network(tmp_path: Path):
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "25.png").write_bytes(b"\x89PNG\r\n\x1a\nbundled")
+
+    called = False
+
+    def fail_if_called(_url: str, _timeout: float) -> DownloadResult:
+        nonlocal called
+        called = True
+        return DownloadResult(network_error=True)
+
+    cache = SpriteCache(
+        cache_dir=tmp_path / "cache",
+        bundled_dir=bundled,
+        downloader=fail_if_called,
+        background_launcher=lambda _ids, _st: None,
+    )
+    assert cache.resolve_smart([25], "default") == {25: str(bundled / "25.png")}
+    assert not called
+
+    # Optional style offline falls back to the Pokemon's own bundled sprite instead of Pokeball
+    assert cache.fetch_one(25, "home") == str(bundled / "25.png")
+
+
 def test_cache_hit_avoids_network(tmp_path: Path):
     calls: list[str] = []
 
@@ -20,7 +45,9 @@ def test_cache_hit_avoids_network(tmp_path: Path):
         calls.append(url)
         return b"\x89PNG\r\n\x1a\nfake"
 
-    cache = SpriteCache(cache_dir=tmp_path, downloader=fake_downloader)
+    cache = SpriteCache(
+        cache_dir=tmp_path, bundled_dir=tmp_path / "empty", downloader=fake_downloader
+    )
     first = cache.fetch_one(25, "official-artwork")
     second = cache.fetch_one(25, "official-artwork")
 
@@ -35,11 +62,17 @@ def test_fallback_to_next_style_and_local_icon(tmp_path: Path):
             return None
         return b"\x89PNG\r\n\x1a\ndefault"
 
-    cache = SpriteCache(cache_dir=tmp_path, downloader=fail_home_allow_default)
+    cache = SpriteCache(
+        cache_dir=tmp_path, bundled_dir=tmp_path / "empty", downloader=fail_home_allow_default
+    )
     path = cache.fetch_one(6, "home")
     assert "default" in Path(path).parts
 
-    offline_cache = SpriteCache(cache_dir=tmp_path / "offline", downloader=lambda _u, _t: None)
+    offline_cache = SpriteCache(
+        cache_dir=tmp_path / "offline",
+        bundled_dir=tmp_path / "empty",
+        downloader=lambda _u, _t: None,
+    )
     assert offline_cache.fetch_one(99999, "official-artwork") == FALLBACK_ICON
 
 
@@ -53,6 +86,7 @@ def test_resolve_smart_downloads_top_sync_and_rest_in_background(tmp_path: Path)
 
     cache = SpriteCache(
         cache_dir=tmp_path,
+        bundled_dir=tmp_path / "empty",
         downloader=fake_downloader,
         background_launcher=lambda ids, style: launched.append((ids, style)),
     )
@@ -69,6 +103,7 @@ def test_nonblocking_resolve_returns_immediately_and_launches_bg(tmp_path: Path)
     launched: list[tuple[list[int], str]] = []
     cache = SpriteCache(
         cache_dir=tmp_path,
+        bundled_dir=tmp_path / "empty",
         background_launcher=lambda ids, style: launched.append((ids, style)),
     )
     result = cache.resolve_nonblocking([4, 5, 6], "default")
@@ -85,6 +120,7 @@ def test_offline_circuit_breaker_and_wall_clock_deadline(tmp_path: Path):
 
     cache = SpriteCache(
         cache_dir=tmp_path / "neterr",
+        bundled_dir=tmp_path / "empty",
         downloader=offline_downloader,
         background_launcher=lambda _ids, _st: None,
         offline_backoff=60.0,
@@ -106,6 +142,7 @@ def test_offline_circuit_breaker_and_wall_clock_deadline(tmp_path: Path):
 
     slow_cache = SpriteCache(
         cache_dir=tmp_path / "slow",
+        bundled_dir=tmp_path / "empty",
         total_budget=0.1,
         downloader=slow_downloader,
         background_launcher=lambda _ids, _st: None,
@@ -124,7 +161,9 @@ def test_prefetch_respects_max_downloads(tmp_path: Path):
         downloaded.append(url)
         return b"png"
 
-    cache = SpriteCache(cache_dir=tmp_path, downloader=fake_downloader)
+    cache = SpriteCache(
+        cache_dir=tmp_path, bundled_dir=tmp_path / "empty", downloader=fake_downloader
+    )
     result = cache.prefetch([1, 2, 3, 4], "default", max_downloads=2)
 
     assert len(downloaded) == 2
