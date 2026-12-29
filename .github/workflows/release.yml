@@ -57,11 +57,22 @@ jobs:
             Images \
             -x '*/__pycache__/*' '*.pyc' '*.pyo'
 
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          python -c "
+          import re
+          version = '${{ steps.version.outputs.version }}'
+          text = open('CHANGELOG.md', encoding='utf-8').read()
+          m = re.search(rf'^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)', text, re.M | re.S)
+          notes = m.group(1).strip() if m else f'Release v{version}'
+          open('release_notes.md', 'w', encoding='utf-8').write(notes + '\n')
+          "
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: Flow.Launcher.Plugin.Pokedex.zip
           tag_name: "v${{ steps.version.outputs.version }}"
-          generate_release_notes: true
+          body_path: release_notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
