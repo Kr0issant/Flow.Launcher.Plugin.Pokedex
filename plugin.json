@@ -4,7 +4,7 @@
   "Name": "Pokedex",
   "Description": "Search Pokemon, type matchups, moves, abilities, items, and natures",
   "Author": "Kr0issant (originally by Galedrim)",
-  "Version": "3.0.0",
+  "Version": "3.1.0",
   "Language": "python_v2",
   "MinimumAppVersion": "2.0.0",
   "Website": "https://github.com/Kr0issant/Flow.Launcher.Plugin.Pokedex",

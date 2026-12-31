@@ -330,6 +330,10 @@ class PokedexDB:
             no_effect=tuple(no_eff),
         )
 
+    def all_pokemon_ids(self) -> list[int]:
+        rows = self._conn.execute("SELECT id FROM pokemon ORDER BY id").fetchall()
+        return [r["id"] for r in rows]
+
     def get_pokemon_by_slug(self, slug: str) -> PokemonEntry | None:
         row = self._conn.execute(
             "SELECT * FROM pokemon WHERE slug = ? LIMIT 1", (slug.lower(),)

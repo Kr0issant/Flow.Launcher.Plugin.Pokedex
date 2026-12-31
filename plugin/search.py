@@ -38,6 +38,10 @@ def parse_query(raw_query: str) -> ParsedQuery:
     if not q:
         return ParsedQuery(mode="help")
 
+    # Sprite cache management command: "cache", "sprites", "clear cache", "download sprites"
+    if q.lower() in ("cache", "sprites", "clear cache", "download sprites"):
+        return ParsedQuery(mode="cache", term=q.lower())
+
     # Website links submenu: ">links:pokemon:charizard" or ">links:pokemon:charizard|charizard"
     if q.startswith(">links:"):
         rest = q[len(">links:") :].strip()

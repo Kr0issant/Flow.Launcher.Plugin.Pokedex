@@ -56,6 +56,13 @@ def test_category_prefix_queries():
     assert parse_query("dex:pikachu").category == "pokemon"
 
 
+def test_cache_command_queries():
+    assert parse_query("cache").mode == "cache"
+    assert parse_query("sprites").mode == "cache"
+    assert parse_query("clear cache").mode == "cache"
+    assert parse_query("download sprites").mode == "cache"
+
+
 def test_general_query():
     parsed = parse_query("charizard")
     assert parsed.mode == "general"
