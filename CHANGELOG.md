@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.1] - 2027-01-01
+
+### Fixed
+- Replaced square-cropped Legends: Z-A portraits with full-body Pokémon Champions painted icons for Mega Evolutions in `modern-icons` style.
+- Added a per-style 404 negative cache (`.missing_<style>.json`) and shared `SpriteCache` instance so Pokémon without icons in an optional style no longer re-query the CDN on every keystroke.
+
 ## [3.1.0] - 2027-01-01
 
 ### Added
