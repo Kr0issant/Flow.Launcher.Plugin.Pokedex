@@ -97,6 +97,101 @@ def _make_preview(icon: str, description: str | None = None) -> dict[str, Any]:
     }
 
 
+def _format_bytes(num_bytes: int) -> str:
+    if num_bytes < 1024:
+        return f"{num_bytes} B"
+    if num_bytes < 1024 * 1024:
+        return f"{num_bytes / 1024:.1f} KB"
+    return f"{num_bytes / (1024 * 1024):.1f} MB"
+
+
+def _build_cache_results(
+    db: PokedexDB,
+    config: PluginConfig,
+    p: Plugin,
+    sprite_cache: SpriteCache | None = None,
+) -> list[Result]:
+    api = p.launcher.api
+    cache = sprite_cache or SpriteCache()
+    all_ids = db.all_pokemon_ids()
+    style = config.sprite_style
+    cached_count, total_files, total_bytes = cache.cache_stats(style, all_ids)
+    total_count = len(all_ids)
+    missing_count = max(0, total_count - cached_count)
+    status = cache.get_download_status()
+
+    results: list[Result] = []
+
+    # 1. Download All Sprites for current style
+    if style == "default":
+        dl_sub = f"Default sprites are already bundled offline ({cached_count}/{total_count})"
+        dl_r = Result(
+            title="Download All Sprites (default)",
+            subtitle=dl_sub,
+            icon=APP_ICON,
+            score=100,
+        )
+    elif status and status.get("running"):
+        dl_style = status.get("style", style)
+        done = status.get("done", 0)
+        tot = status.get("total", missing_count)
+        dl_r = Result(
+            title=f"Downloading '{dl_style}' Sprites… ({done} / {tot})",
+            subtitle="Running in the background — type 'pk cache' again to refresh progress",
+            icon=APP_ICON,
+            score=100,
+        )
+    elif missing_count == 0:
+        dl_r = Result(
+            title=f"All '{style}' Sprites Cached ({total_count} / {total_count})",
+            subtitle="Every Pokemon sprite for this style is already saved locally",
+            icon=APP_ICON,
+            score=100,
+        )
+    else:
+        dl_r = Result(
+            title=f"Download All '{style}' Sprites",
+            subtitle=(
+                f"{cached_count} / {total_count} cached  •  "
+                f"Press Enter to download {missing_count} remaining in the background"
+            ),
+            icon=APP_ICON,
+            score=100,
+        )
+        dl_r.add_action(download_all_sprites, parameters=[style])
+    results.append(dl_r)
+
+    # 2. Clear Sprite Cache (keeps bundled default sprites untouched)
+    if total_files == 0:
+        clear_sub = "Sprite cache is already empty (bundled default sprites are kept)"
+    else:
+        clear_sub = (
+            f"{total_files} cached files ({_format_bytes(total_bytes)})  •  "
+            "Removes downloaded styles only (keeps bundled default sprites)"
+        )
+    clear_r = Result(
+        title="Clear Sprite Cache",
+        subtitle=clear_sub,
+        icon=WEAKNESS_ICON,
+        score=95,
+    )
+    clear_r.add_action(clear_sprite_cache)
+    results.append(clear_r)
+
+    # 3. Open Sprite Cache Folder
+    cache.cache_dir.mkdir(parents=True, exist_ok=True)
+    open_r = Result(
+        title="Open Sprite Cache Folder",
+        subtitle=str(cache.cache_dir),
+        icon=ITEM_ICON,
+        score=90,
+    )
+    open_r.add_action(api.open_directory(str(cache.cache_dir)))
+    results.append(open_r)
+
+    return results
+
+
 def _build_help_results(keyword: str, p: Plugin) -> list[Result]:
     api = p.launcher.api
     tips = [
@@ -623,6 +718,9 @@ def handle_query(
     if parsed.mode == "help":
         return _build_help_results(keyword, p)
 
+    if parsed.mode == "cache":
+        return _build_cache_results(db, config, p)
+
     if parsed.mode == "links":
         return _build_links_submenu(
             parsed.category or "pokemon",
@@ -822,6 +920,49 @@ def handle_context_menu(
         score -= 1
 
     return results
+
+
+@plugin.on_method
+def download_all_sprites(style: str) -> dict[str, Any]:
+    if style == "default":
+        return plugin.launcher.api.show_msg(
+            "Pokedex",
+            "Default sprites are already bundled offline.",
+        )
+    cache = SpriteCache(timeout=5.0)
+    started, missing = cache.start_download_all_async(_get_db().all_pokemon_ids(), style)
+    if started:
+        return plugin.launcher.api.show_msg(
+            "Pokedex",
+            f"Downloading {missing} '{style}' sprites in the background. "
+            "Type 'pk cache' to check progress.",
+        )
+    if missing == 0:
+        return plugin.launcher.api.show_msg(
+            "Pokedex",
+            f"All '{style}' sprites are already cached locally.",
+        )
+    return plugin.launcher.api.show_msg(
+        "Pokedex",
+        "A sprite download is already running in the background. "
+        "Type 'pk cache' to check progress.",
+    )
+
+
+@plugin.on_method
+def clear_sprite_cache() -> dict[str, Any]:
+    cache = SpriteCache()
+    removed, freed = cache.clear_cache()
+    if removed == 0:
+        return plugin.launcher.api.show_msg(
+            "Pokedex",
+            "Sprite cache is already empty (bundled default sprites are kept).",
+        )
+    return plugin.launcher.api.show_msg(
+        "Pokedex",
+        f"Cleared {removed} cached sprites ({_format_bytes(freed)}). "
+        "Bundled default sprites kept.",
+    )
 
 
 @plugin.on_method

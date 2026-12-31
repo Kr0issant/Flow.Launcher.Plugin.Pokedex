@@ -33,7 +33,10 @@ body:
         - shiny
         - official-artwork-shiny
         - showdown
-      description: "Pokemon sprite style fetched in the background and cached locally"
+      description: "Pokemon sprite style fetched in the background and cached permanently until cleared"
+  - type: textBlock
+    attributes:
+      description: "Tip: Type 'pk cache' in Flow Launcher to download all sprites for your selected style or clear the sprite cache."
   - type: dropdown
     attributes:
       name: language

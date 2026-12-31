@@ -49,6 +49,7 @@ Default action keyword: `pk`
 | `pk item:leftovers` | Search items only (short alias: `i:`) |
 | `pk nature:adamant` | Search natures only (short alias: `n:`) |
 | `pk dex:raichu` | Search Pokémon only (short alias: `p:`) |
+| `pk cache` | Pre-download all sprites for the selected style, clear cached optional sprites (keeps bundled defaults), or open the cache folder |
 
 Press `Shift+Enter` (or right-click) on any result to open the context menu with direct links to Bulbapedia, Serebii, Smogon, Pokébip, and Coup Critique.
 

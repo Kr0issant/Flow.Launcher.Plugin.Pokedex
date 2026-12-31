@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -133,6 +135,9 @@ def _spawn_background_prefetch(pokemon_ids: list[int], style: str) -> None:
 class SpriteCache:
     """Disk-backed lazy sprite cache with wall-clock deadline and offline circuit breaker."""
 
+    _active_download_lock = threading.Lock()
+    _active_download_style: str | None = None
+
     def __init__(
         self,
         cache_dir: Path | None = None,
@@ -152,6 +157,179 @@ class SpriteCache:
         self.offline_backoff = offline_backoff
         self._downloader = downloader
         self._background_launcher = background_launcher
+
+    def _status_file(self) -> Path:
+        return self.cache_dir / ".download_status.json"
+
+    def get_download_status(self) -> dict[str, object] | None:
+        """Return active bulk-download progress dict if a download is currently running."""
+        path = self._status_file()
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("running"):
+                updated = float(data.get("updated_at", 0))
+                if time.time() - updated < 900:
+                    return data
+        except (OSError, ValueError, json.JSONDecodeError):
+            pass
+        return None
+
+    def _write_download_status(self, payload: dict[str, object]) -> None:
+        try:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            payload["updated_at"] = time.time()
+            self._status_file().write_text(json.dumps(payload), encoding="utf-8")
+        except OSError:
+            pass
+
+    def cache_stats(self, style: str, pokemon_ids: Iterable[int]) -> tuple[int, int, int]:
+        """Return (cached_for_style, total_cached_files, total_cached_bytes).
+        Excludes bundled default sprites in data/sprites/."""
+        ids = list(pokemon_ids)
+        cached_for_style = sum(1 for pid in ids if self.get_cached(pid, style) is not None)
+        total_files = 0
+        total_bytes = 0
+        if self.cache_dir.is_dir():
+            for p in self.cache_dir.rglob("*"):
+                if p.is_file() and not p.name.startswith("."):
+                    total_files += 1
+                    try:
+                        total_bytes += p.stat().st_size
+                    except OSError:
+                        pass
+        return cached_for_style, total_files, total_bytes
+
+    def clear_cache(self) -> tuple[int, int]:
+        """Delete all cached optional sprites while keeping bundled default sprites untouched."""
+        removed_files = 0
+        freed_bytes = 0
+        if not self.cache_dir.is_dir():
+            return 0, 0
+        for p in list(self.cache_dir.rglob("*")):
+            if p.is_file():
+                try:
+                    size = p.stat().st_size
+                    p.unlink()
+                    if not p.name.startswith("."):
+                        removed_files += 1
+                        freed_bytes += size
+                except OSError:
+                    pass
+        for child in list(self.cache_dir.iterdir()):
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+        return removed_files, freed_bytes
+
+    def download_all(
+        self,
+        pokemon_ids: Iterable[int],
+        style: str,
+        workers: int = 6,
+    ) -> tuple[int, int]:
+        """Politely download all missing sprites for a style (returns (downloaded, failed))."""
+        if style == "default":
+            return 0, 0
+        ids = [pid for pid in dict.fromkeys(pokemon_ids) if self.get_cached(pid, style) is None]
+        if not ids:
+            return 0, 0
+
+        total = len(ids)
+        downloaded = 0
+        failed = 0
+        consecutive_net_errors = 0
+        lock = threading.Lock()
+
+        self._write_download_status({"running": True, "style": style, "done": 0, "total": total})
+        self._offline_marker().unlink(missing_ok=True)
+        stop_event = threading.Event()
+
+        def _fetch(pid: int) -> None:
+            nonlocal downloaded, failed, consecutive_net_errors
+            if stop_event.is_set():
+                return
+            for candidate in build_style_fallback_chain(style):
+                if candidate == "default":
+                    break
+                outcome = self._call_downloader(sprite_url(pid, candidate))
+                if outcome.network_error:
+                    with lock:
+                        failed += 1
+                        consecutive_net_errors += 1
+                        if consecutive_net_errors >= 5:
+                            stop_event.set()
+                            self.mark_offline()
+                    return
+                if outcome.data:
+                    target = self.cache_path(pid, candidate)
+                    try:
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = target.with_suffix(f"{target.suffix}.{os.getpid()}.tmp")
+                        tmp.write_bytes(outcome.data)
+                        os.replace(tmp, target)
+                        with lock:
+                            downloaded += 1
+                            consecutive_net_errors = 0
+                            if (downloaded + failed) % 25 == 0:
+                                self._write_download_status(
+                                    {
+                                        "running": True,
+                                        "style": style,
+                                        "done": downloaded + failed,
+                                        "total": total,
+                                    }
+                                )
+                        return
+                    except OSError:
+                        break
+            with lock:
+                failed += 1
+
+        try:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(_fetch, ids))
+        finally:
+            self._write_download_status(
+                {
+                    "running": False,
+                    "style": style,
+                    "done": downloaded + failed,
+                    "total": total,
+                }
+            )
+            with SpriteCache._active_download_lock:
+                if SpriteCache._active_download_style == style:
+                    SpriteCache._active_download_style = None
+
+        return downloaded, failed
+
+    def start_download_all_async(
+        self,
+        pokemon_ids: Iterable[int],
+        style: str,
+        workers: int = 6,
+    ) -> tuple[bool, int]:
+        """Start background bulk download if not already running. Returns (started, missing)."""
+        if style == "default":
+            return False, 0
+        missing = [
+            pid for pid in dict.fromkeys(pokemon_ids) if self.get_cached(pid, style) is None
+        ]
+        if not missing:
+            return False, 0
+        with SpriteCache._active_download_lock:
+            if SpriteCache._active_download_style is not None:
+                return False, len(missing)
+            SpriteCache._active_download_style = style
+
+        t = threading.Thread(
+            target=self.download_all,
+            args=(missing, style, workers),
+            daemon=True,
+        )
+        t.start()
+        return True, len(missing)
 
     def get_bundled(self, pokemon_id: int) -> str | None:
         """Return pre-bundled default sprite path if present locally (0ms, offline-safe)."""

@@ -166,7 +166,8 @@ def test_offline_circuit_breaker_and_wall_clock_deadline(tmp_path: Path):
     assert elapsed < 0.4
 
 
-def test_persistent_cache_dir_resolves_to_flow_settings(tmp_path: Path):
+def test_persistent_cache_dir_and_clear_keeps_bundled(tmp_path: Path):
+    # Inside Flow Launcher Plugins/ directory -> resolves to persistent Settings/Plugins/Pokedex/
     fake_plugin = tmp_path / "Plugins" / "Pokedex-3.1.0"
     fake_settings_plugins = tmp_path / "Settings" / "Plugins"
     fake_plugin.mkdir(parents=True)
@@ -174,6 +175,32 @@ def test_persistent_cache_dir_resolves_to_flow_settings(tmp_path: Path):
     assert resolve_default_cache_dir(fake_plugin) == (
         fake_settings_plugins / "Pokedex" / "sprite_cache"
     )
+
+    # Clear cache removes optional downloaded styles but leaves bundled default sprites intact
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "25.png").write_bytes(b"default_pikachu")
+
+    cache = SpriteCache(
+        cache_dir=tmp_path / "sprite_cache",
+        bundled_dir=bundled,
+        downloader=lambda _u, _t: DownloadResult(data=b"modern_icon_bytes"),
+    )
+    downloaded, failed = cache.download_all([25, 6], "modern-icons", workers=2)
+    assert downloaded == 2
+    assert failed == 0
+
+    cached_count, total_files, total_bytes = cache.cache_stats("modern-icons", [25, 6, 1])
+    assert cached_count == 2
+    assert total_files == 2
+    assert total_bytes > 0
+
+    removed, freed = cache.clear_cache()
+    assert removed == 2
+    assert freed == total_bytes
+    assert (bundled / "25.png").is_file()
+    assert cache.get_cached(25, "default") == str(bundled / "25.png")
+    assert cache.get_cached(25, "modern-icons") is None
 
 
 def test_prefetch_respects_max_downloads(tmp_path: Path):
