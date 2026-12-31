@@ -960,8 +960,7 @@ def clear_sprite_cache() -> dict[str, Any]:
         )
     return plugin.launcher.api.show_msg(
         "Pokedex",
-        f"Cleared {removed} cached sprites ({_format_bytes(freed)}). "
-        "Bundled default sprites kept.",
+        f"Cleared {removed} cached sprites ({_format_bytes(freed)}). Bundled default sprites kept.",
     )
 
 

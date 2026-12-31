@@ -313,9 +313,7 @@ class SpriteCache:
         """Start background bulk download if not already running. Returns (started, missing)."""
         if style == "default":
             return False, 0
-        missing = [
-            pid for pid in dict.fromkeys(pokemon_ids) if self.get_cached(pid, style) is None
-        ]
+        missing = [pid for pid in dict.fromkeys(pokemon_ids) if self.get_cached(pid, style) is None]
         if not missing:
             return False, 0
         with SpriteCache._active_download_lock:
