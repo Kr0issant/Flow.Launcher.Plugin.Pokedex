@@ -14,8 +14,9 @@ IMAGES_DIR = PLUGIN_ROOT / "Images"
 VALID_ACTIONS = ("detail_view", "open_website")
 VALID_WEBSITES = ("bulbapedia", "serebii", "smogon", "pokebip", "coup-critique")
 VALID_SPRITE_STYLES = (
-    "official-artwork",
     "default",
+    "modern-icons",
+    "official-artwork",
     "home",
     "shiny",
     "official-artwork-shiny",

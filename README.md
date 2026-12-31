@@ -16,7 +16,7 @@ A fast, offline-first **Pokédex** plugin for [Flow Launcher](https://www.flowla
 - **Type Matchup Calculator:** Look up defensive and offensive type matchups directly with `pk type fire`, `pk type fire/flying`, `pk weak dragon ice`, or `pk water/ground`.
 - **Moves, Abilities, Items & Natures:** Search across all categories at once, or filter with prefixes (`move:`, `ability:`, `item:`, `nature:`, `dex:`).
 - **Quick Reference Links:** Press **Enter** to open the default website directly (Bulbapedia, Serebii, Smogon, Pokébip, or Coup Critique), or open any site from the **Open in Website…** submenu.
-- **Instant Bundled Sprites + Optional Styles:** Ships with lightweight 96×96 default sprites for all 1,175 Pokémon, Regional forms, and Megas (~2 MB total, works 100% offline with zero latency). Optional styles (`official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) can be selected in settings and are lazy-cached on demand from [`PokeAPI/sprites`](https://github.com/PokeAPI/sprites).
+- **Instant Bundled Sprites + Optional Styles:** Ships with lightweight 96×96 default sprites for all 1,175 Pokémon, Regional forms, and Megas (~2 MB total, works 100% offline with zero latency). Optional styles (`modern-icons`, `official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) can be selected in settings and are lazy-cached on demand from [`PokeAPI/sprites`](https://github.com/PokeAPI/sprites).
 - **English & French Support:** Automatically follows Flow Launcher's language setting (`auto`) or can be overridden in plugin settings.
 
 ## Installation
@@ -60,7 +60,7 @@ All options are configurable from **Flow Launcher Settings → Plugins → Poked
 | --- | --- | --- |
 | **Default Enter Action** | `open_website` | Open the default website directly (`open_website`) or open the detail view (`detail_view`); `→` / `Shift+Enter` always opens the traversable detail submenu |
 | **Default Website** | `bulbapedia` | Primary reference site (`bulbapedia`, `serebii`, `smogon`, `pokebip`, `coup-critique`) |
-| **Sprite Style** | `default` | Sprite style cached in the background from PokéAPI (`default`, `official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) |
+| **Sprite Style** | `default` | Sprite style cached in the background from PokéAPI (`default`, `modern-icons`, `official-artwork`, `home`, `shiny`, `official-artwork-shiny`, `showdown`) |
 | **Language** | `auto` | Display language (`auto`, `en`, `fr`) |
 | **Category Toggles** | All enabled | Show or hide National Pokémon, Regional Forms, Mega Evolutions, Abilities, Natures, Moves, and Items in general search |
 

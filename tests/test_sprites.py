@@ -10,6 +10,12 @@ def test_fallback_chain_order_and_deduplication():
     assert build_style_fallback_chain("home") == ["home", "default", "official-artwork"]
     assert build_style_fallback_chain("default") == ["default", "official-artwork"]
     assert build_style_fallback_chain("official-artwork") == ["official-artwork", "default"]
+    assert build_style_fallback_chain("modern-icons") == [
+        "scarlet-violet-icons",
+        "bdsp-icons",
+        "legends-za-icons",
+        "default",
+    ]
     assert build_style_fallback_chain("unknown-style") == ["default", "official-artwork"]
 
 

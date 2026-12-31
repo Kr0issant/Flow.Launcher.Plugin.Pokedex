@@ -25,6 +25,19 @@ OFFLINE_BACKOFF_SECONDS = 30.0
 # (url_template, file_extension)
 SPRITE_STYLE_TEMPLATES: dict[str, tuple[str, str]] = {
     "default": (f"{SPRITE_CDN_BASE}/{{id}}.png", "png"),
+    "bdsp-icons": (
+        f"{SPRITE_CDN_BASE}/versions/generation-viii/"
+        "brilliant-diamond-shining-pearl/icons/{id}.png",
+        "png",
+    ),
+    "scarlet-violet-icons": (
+        f"{SPRITE_CDN_BASE}/versions/generation-ix/scarlet-violet/icons/{{id}}.png",
+        "png",
+    ),
+    "legends-za-icons": (
+        f"{SPRITE_CDN_BASE}/versions/generation-ix/legends-za/icons/{{id}}.png",
+        "png",
+    ),
     "official-artwork": (f"{SPRITE_CDN_BASE}/other/official-artwork/{{id}}.png", "png"),
     "home": (f"{SPRITE_CDN_BASE}/other/home/{{id}}.png", "png"),
     "shiny": (f"{SPRITE_CDN_BASE}/shiny/{{id}}.png", "png"),
@@ -33,6 +46,10 @@ SPRITE_STYLE_TEMPLATES: dict[str, tuple[str, str]] = {
         "png",
     ),
     "showdown": (f"{SPRITE_CDN_BASE}/other/showdown/{{id}}.gif", "gif"),
+}
+
+STYLE_FALLBACK_OVERRIDES: dict[str, tuple[str, ...]] = {
+    "modern-icons": ("scarlet-violet-icons", "bdsp-icons", "legends-za-icons", "default"),
 }
 
 
@@ -45,6 +62,8 @@ class DownloadResult:
 
 def build_style_fallback_chain(style: str) -> list[str]:
     """Return ordered list of sprite styles to attempt on HTTP 404."""
+    if style in STYLE_FALLBACK_OVERRIDES:
+        return list(STYLE_FALLBACK_OVERRIDES[style])
     chain: list[str] = []
     for candidate in (style, "default", "official-artwork"):
         if candidate in SPRITE_STYLE_TEMPLATES and candidate not in chain:
@@ -179,10 +198,16 @@ class SpriteCache:
             bundled = self.get_bundled(pokemon_id)
             if bundled:
                 return bundled
-        if style in SPRITE_STYLE_TEMPLATES:
-            path = self.cache_path(pokemon_id, style)
-            if path.is_file() and path.stat().st_size > 0:
-                return str(path)
+        candidates = (
+            [c for c in STYLE_FALLBACK_OVERRIDES[style] if c != "default"]
+            if style in STYLE_FALLBACK_OVERRIDES
+            else [style]
+        )
+        for candidate in candidates:
+            if candidate in SPRITE_STYLE_TEMPLATES:
+                path = self.cache_path(pokemon_id, candidate)
+                if path.is_file() and path.stat().st_size > 0:
+                    return str(path)
         return None
 
     def fetch_one(self, pokemon_id: int, style: str) -> str:
