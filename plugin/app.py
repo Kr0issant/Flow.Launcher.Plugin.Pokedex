@@ -58,6 +58,7 @@ BACK_ICON = "Images/back.png"
 
 plugin = Plugin()
 _shared_db: PokedexDB | None = None
+_shared_sprites: SpriteCache | None = None
 
 
 def _get_db() -> PokedexDB:
@@ -65,6 +66,13 @@ def _get_db() -> PokedexDB:
     if _shared_db is None:
         _shared_db = PokedexDB(DATA_DB_PATH)
     return _shared_db
+
+
+def _get_sprites() -> SpriteCache:
+    global _shared_sprites
+    if _shared_sprites is None:
+        _shared_sprites = SpriteCache(timeout=0.6, total_budget=0.35)
+    return _shared_sprites
 
 
 def _get_action_keyword(p: Plugin) -> str:
@@ -951,7 +959,7 @@ def download_all_sprites(style: str) -> dict[str, Any]:
 
 @plugin.on_method
 def clear_sprite_cache() -> dict[str, Any]:
-    cache = SpriteCache()
+    cache = _get_sprites()
     removed, freed = cache.clear_cache()
     if removed == 0:
         return plugin.launcher.api.show_msg(
@@ -968,7 +976,7 @@ def clear_sprite_cache() -> dict[str, Any]:
 def query(query_str: str) -> dict[str, Any]:
     config = PluginConfig.from_settings(plugin.settings, PLUGIN_ROOT)
     keyword = _get_action_keyword(plugin)
-    sprites = SpriteCache(timeout=0.6, total_budget=0.35)
+    sprites = _get_sprites()
     stripped = query_str.strip()
     # Skip synchronous network fetches on 1-2 char partial keystrokes so typing never stutters.
     allow_sync = len(stripped) >= 3 or stripped.lstrip("#").isdigit() or stripped.startswith(":")

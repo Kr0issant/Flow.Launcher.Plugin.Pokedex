@@ -157,6 +157,48 @@ class SpriteCache:
         self.offline_backoff = offline_backoff
         self._downloader = downloader
         self._background_launcher = background_launcher
+        self._missing_mem: dict[str, set[int]] = {}
+        self._missing_lock = threading.Lock()
+
+    def _missing_file(self, style: str) -> Path:
+        return self.cache_dir / f".missing_{style}.json"
+
+    def _load_missing(self, style: str) -> set[int]:
+        with self._missing_lock:
+            if style in self._missing_mem:
+                return self._missing_mem[style]
+            path = self._missing_file(style)
+            loaded: set[int] = set()
+            if path.is_file():
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(raw, list):
+                        loaded = {int(x) for x in raw}
+                except (OSError, ValueError, json.JSONDecodeError):
+                    loaded = set()
+            self._missing_mem[style] = loaded
+            return loaded
+
+    def is_known_missing(self, pokemon_id: int, style: str) -> bool:
+        """Return True if all CDN URLs for this style previously returned HTTP 404."""
+        if style == "default":
+            return False
+        return pokemon_id in self._load_missing(style)
+
+    def mark_missing(self, pokemon_id: int, style: str) -> None:
+        """Persist a confirmed HTTP 404 miss so future queries skip network I/O (0ms)."""
+        if style == "default":
+            return
+        missing = self._load_missing(style)
+        with self._missing_lock:
+            if pokemon_id in missing:
+                return
+            missing.add(pokemon_id)
+            try:
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                self._missing_file(style).write_text(json.dumps(sorted(missing)), encoding="utf-8")
+            except OSError:
+                pass
 
     def _status_file(self) -> Path:
         return self.cache_dir / ".download_status.json"
@@ -220,6 +262,8 @@ class SpriteCache:
         for child in list(self.cache_dir.iterdir()):
             if child.is_dir():
                 shutil.rmtree(child, ignore_errors=True)
+        with self._missing_lock:
+            self._missing_mem.clear()
         return removed_files, freed_bytes
 
     def download_all(
@@ -285,6 +329,7 @@ class SpriteCache:
                         break
             with lock:
                 failed += 1
+            self.mark_missing(pid, style)
 
         try:
             with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -402,15 +447,21 @@ class SpriteCache:
         cached = self.get_cached(pokemon_id, style)
         if cached:
             return cached
+        if self.is_known_missing(pokemon_id, style):
+            return self.best_local_fallback(pokemon_id)
 
+        saw_network_error = False
         for candidate in build_style_fallback_chain(style):
             if candidate == "default":
                 bundled = self.get_bundled(pokemon_id)
                 if bundled:
+                    if not saw_network_error:
+                        self.mark_missing(pokemon_id, style)
                     return bundled
             url = sprite_url(pokemon_id, candidate)
             outcome = self._call_downloader(url)
             if outcome.network_error:
+                saw_network_error = True
                 self.mark_offline()
                 return self.best_local_fallback(pokemon_id)
             if not outcome.data:
@@ -425,6 +476,8 @@ class SpriteCache:
             except OSError:
                 return self.best_local_fallback(pokemon_id)
 
+        if not saw_network_error:
+            self.mark_missing(pokemon_id, style)
         return self.best_local_fallback(pokemon_id)
 
     def prefetch(
@@ -480,6 +533,8 @@ class SpriteCache:
             cached = self.get_cached(pid, style)
             if cached:
                 resolved[pid] = cached
+            elif self.is_known_missing(pid, style):
+                resolved[pid] = self.best_local_fallback(pid)
             elif not offline and allow_sync and len(sync_missing) < sync_limit:
                 sync_missing.append(pid)
             else:

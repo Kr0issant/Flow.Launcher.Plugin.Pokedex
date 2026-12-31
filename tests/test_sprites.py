@@ -203,6 +203,38 @@ def test_persistent_cache_dir_and_clear_keeps_bundled(tmp_path: Path):
     assert cache.get_cached(25, "modern-icons") is None
 
 
+def test_negative_404_cache_skips_repeat_lookups(tmp_path: Path):
+    calls: list[str] = []
+
+    def always_404(url: str, _timeout: float) -> DownloadResult:
+        calls.append(url)
+        return DownloadResult(not_found=True)
+
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "494.png").write_bytes(b"default_victini")
+
+    cache = SpriteCache(
+        cache_dir=tmp_path / "cache",
+        bundled_dir=bundled,
+        downloader=always_404,
+        background_launcher=lambda _ids, _st: None,
+    )
+    first = cache.resolve_smart([494], "modern-icons")
+    assert first == {494: str(bundled / "494.png")}
+    first_call_count = len(calls)
+    assert first_call_count > 0
+
+    # Second query hits negative 404 cache -> 0 network calls!
+    second = cache.resolve_smart([494], "modern-icons")
+    assert second == {494: str(bundled / "494.png")}
+    assert len(calls) == first_call_count
+
+    # Clear cache also clears negative 404 markers
+    cache.clear_cache()
+    assert not cache.is_known_missing(494, "modern-icons")
+
+
 def test_prefetch_respects_max_downloads(tmp_path: Path):
     downloaded: list[str] = []
 
