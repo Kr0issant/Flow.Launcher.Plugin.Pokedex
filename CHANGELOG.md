@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [3.1.0] - 2027-01-01
 
 ### Added
-- Added `modern-icons` sprite style option in settings (resolves Scarlet/Violet, BDSP, and Legends: Z-A painted box icons with automatic fallback to bundled default sprites).
+- Added `modern-icons` sprite style option in settings (resolves Scarlet/Violet, BDSP, and Champions painted box icons with automatic fallback to bundled default sprites).
 - Added `pk cache` (alias `pk sprites`) command to pre-download all sprites for the currently selected style, clear downloaded sprite cache (keeping bundled default sprites), or open the sprite cache folder.
 
 ### Changed

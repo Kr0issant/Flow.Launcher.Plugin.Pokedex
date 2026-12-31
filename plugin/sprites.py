@@ -47,8 +47,8 @@ SPRITE_STYLE_TEMPLATES: dict[str, tuple[str, str]] = {
         f"{SPRITE_CDN_BASE}/versions/generation-ix/scarlet-violet/icons/{{id}}.png",
         "png",
     ),
-    "legends-za-icons": (
-        f"{SPRITE_CDN_BASE}/versions/generation-ix/legends-za/icons/{{id}}.png",
+    "champions-icons": (
+        f"{SPRITE_CDN_BASE}/versions/generation-ix/champions/icons/{{id}}.png",
         "png",
     ),
     "official-artwork": (f"{SPRITE_CDN_BASE}/other/official-artwork/{{id}}.png", "png"),
@@ -62,7 +62,7 @@ SPRITE_STYLE_TEMPLATES: dict[str, tuple[str, str]] = {
 }
 
 STYLE_FALLBACK_OVERRIDES: dict[str, tuple[str, ...]] = {
-    "modern-icons": ("scarlet-violet-icons", "bdsp-icons", "legends-za-icons", "default"),
+    "modern-icons": ("scarlet-violet-icons", "bdsp-icons", "champions-icons", "default"),
 }
 
 

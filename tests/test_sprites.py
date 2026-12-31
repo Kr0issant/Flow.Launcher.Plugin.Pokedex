@@ -19,7 +19,7 @@ def test_fallback_chain_order_and_deduplication():
     assert build_style_fallback_chain("modern-icons") == [
         "scarlet-violet-icons",
         "bdsp-icons",
-        "legends-za-icons",
+        "champions-icons",
         "default",
     ]
     assert build_style_fallback_chain("unknown-style") == ["default", "official-artwork"]
