@@ -27,6 +27,7 @@ body:
       defaultValue: default
       options:
         - default
+        - modern-icons
         - official-artwork
         - home
         - shiny
