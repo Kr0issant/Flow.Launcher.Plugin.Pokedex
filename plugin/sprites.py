@@ -19,8 +19,19 @@ from plugin.config import PLUGIN_ROOT
 SPRITE_CDN_BASE = "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon"
 FALLBACK_ICON = "Images/app.png"
 BUNDLED_SPRITES_DIR = PLUGIN_ROOT / "data" / "sprites"
-DEFAULT_CACHE_DIR = PLUGIN_ROOT / "cache" / "sprites"
 OFFLINE_BACKOFF_SECONDS = 30.0
+
+
+def resolve_default_cache_dir(plugin_root: Path = PLUGIN_ROOT) -> Path:
+    """Store cached sprites in Flow Launcher's persistent Settings directory when available
+    so the cache survives plugin updates; fall back to local cache/sprites in dev/tests."""
+    flow_settings_plugins = plugin_root.parent.parent / "Settings" / "Plugins"
+    if flow_settings_plugins.is_dir():
+        return flow_settings_plugins / "Pokedex" / "sprite_cache"
+    return plugin_root / "cache" / "sprites"
+
+
+DEFAULT_CACHE_DIR = resolve_default_cache_dir()
 
 # (url_template, file_extension)
 SPRITE_STYLE_TEMPLATES: dict[str, tuple[str, str]] = {
@@ -124,7 +135,7 @@ class SpriteCache:
 
     def __init__(
         self,
-        cache_dir: Path = DEFAULT_CACHE_DIR,
+        cache_dir: Path | None = None,
         bundled_dir: Path = BUNDLED_SPRITES_DIR,
         fallback_icon: str = FALLBACK_ICON,
         timeout: float = 0.8,
@@ -133,7 +144,7 @@ class SpriteCache:
         downloader: Callable[[str, float], DownloadResult | bytes | None] = _default_downloader,
         background_launcher: Callable[[list[int], str], None] = _spawn_background_prefetch,
     ) -> None:
-        self.cache_dir = cache_dir
+        self.cache_dir = cache_dir if cache_dir is not None else resolve_default_cache_dir()
         self.bundled_dir = bundled_dir
         self.fallback_icon = fallback_icon
         self.timeout = timeout

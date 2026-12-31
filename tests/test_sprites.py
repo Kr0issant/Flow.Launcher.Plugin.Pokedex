@@ -3,7 +3,13 @@
 import time
 from pathlib import Path
 
-from plugin.sprites import FALLBACK_ICON, DownloadResult, SpriteCache, build_style_fallback_chain
+from plugin.sprites import (
+    FALLBACK_ICON,
+    DownloadResult,
+    SpriteCache,
+    build_style_fallback_chain,
+    resolve_default_cache_dir,
+)
 
 
 def test_fallback_chain_order_and_deduplication():
@@ -158,6 +164,16 @@ def test_offline_circuit_breaker_and_wall_clock_deadline(tmp_path: Path):
     elapsed = time.monotonic() - start
     assert slow_res == {7: FALLBACK_ICON}
     assert elapsed < 0.4
+
+
+def test_persistent_cache_dir_resolves_to_flow_settings(tmp_path: Path):
+    fake_plugin = tmp_path / "Plugins" / "Pokedex-3.1.0"
+    fake_settings_plugins = tmp_path / "Settings" / "Plugins"
+    fake_plugin.mkdir(parents=True)
+    fake_settings_plugins.mkdir(parents=True)
+    assert resolve_default_cache_dir(fake_plugin) == (
+        fake_settings_plugins / "Pokedex" / "sprite_cache"
+    )
 
 
 def test_prefetch_respects_max_downloads(tmp_path: Path):
